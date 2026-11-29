@@ -126,6 +126,10 @@ Di konsol acara (kapabilitas `event.issueCertificates`: BPH Panitia, atau divisi
 
 - `/profile` menampilkan **E-Sertifikat** (hanya `certificates` user yang sudah bertautan berkas, dengan tautan untuk membukanya) + **Riwayat Acara** (semua `event_registrations`, terbaru dulu). Riwayat lintas-domain (pinjam barang, lamaran kerja) di `/profile/submissions`. Notifikasi "sertifikat terbit" dikirim saat sertifikat dibuat.
 
+## Jumlah pendaftar di halaman publik (`show_registrant_count`)
+
+Saklar "Tampilkan jumlah pendaftar di halaman publik" di tab Formulir → Aturan Pendaftaran. Bila dimatikan, jumlah terdaftar, bar kapasitas, dan sisa slot hilang dari halaman acara dan form daftar; status penuh/ditutup tetap tampil, konsol tidak berubah. Migrasi `0064_event_show_registrant_count.sql`, bawaan `true` (**terapkan ke produksi sebelum kode dirilis**, lalu `npm run check:drift`).
+
 ## Terkait
 
 [Event Management](./Event%20Management.md) · [Entity Relationship Diagram](./Entity%20Relationship%20Diagram.md) § 3
