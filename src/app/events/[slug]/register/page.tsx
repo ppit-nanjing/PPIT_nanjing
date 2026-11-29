@@ -369,7 +369,7 @@ export default async function EventRegisterPage({
                   <span className="ml-auto shrink-0 text-label-caps uppercase tracking-wide text-error">
                     {o.isClosed ? t("events.categoryClosed") : t("events.quotaFull")}
                   </span>
-                ) : o.remaining != null && o.remaining <= 15 ? (
+                ) : event.showRegistrantCount && o.remaining != null && o.remaining <= 15 ? (
                   <span className="ml-auto shrink-0 text-label-caps uppercase tracking-wide text-on-surface-variant">
                     {t("events.slotsLeft", { n: o.remaining })}
                   </span>

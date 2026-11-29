@@ -288,6 +288,7 @@ export async function updateEventRegistrationRules(id: string, formData: FormDat
       requiresBiodata: formData.get("requiresBiodata") === "on",
       offersAttendanceMode: formData.get("offersAttendanceMode") === "on",
       askBranch: formData.get("askBranch") === "on",
+      showRegistrantCount: formData.get("showRegistrantCount") === "on",
       registrationDeadline: parseChinaLocalInput(formData.get("registrationDeadline")),
     })
     .where(eq(events.id, id));

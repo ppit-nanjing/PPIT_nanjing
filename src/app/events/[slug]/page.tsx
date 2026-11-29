@@ -291,9 +291,11 @@ export default async function EventDetailPage({ params, searchParams }: { params
                         </span>
                       )
                     ) : (
-                      <span className="flex items-center gap-1.5">
-                        <Users size={15} aria-hidden="true" /> {t("events.registered", { count: registeredCount })}
-                      </span>
+                      event.showRegistrantCount && (
+                        <span className="flex items-center gap-1.5">
+                          <Users size={15} aria-hidden="true" /> {t("events.registered", { count: registeredCount })}
+                        </span>
+                      )
                     )}
                   </div>
                 </div>
@@ -575,114 +577,124 @@ export default async function EventDetailPage({ params, searchParams }: { params
                     </div>
                   </div>
                 )}
-                <div className="flex items-start gap-3">
-                  <Users className="text-primary-container shrink-0 mt-0.5" size={18} aria-hidden="true" />
-                  <div className="flex-1">
-                    {isPast ? (
-                      <>
-                        <p className="text-label-caps uppercase text-on-surface-variant mb-0.5">{t("events.attendance")}</p>
-                        <p className="text-body-md text-on-background font-semibold">
-                          {event.finalAttendeeCount != null
-                            ? t("events.attendedCount", { count: event.finalAttendeeCount })
-                            : t("events.registered", { count: registeredCount })}
-                        </p>
-                        {event.attendanceNote && (
-                          <p className="text-label-caps text-on-surface-variant mt-0.5">{event.attendanceNote}</p>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <p className="text-label-caps uppercase text-on-surface-variant mb-0.5">{t("events.attendees")}</p>
-                        <p className="text-body-md text-on-background font-semibold">
-                          {t("events.registered", { count: registeredCount })}
-                          {!showCategorySeats && event.capacity ? ` / ${event.capacity}` : ""}
-                        </p>
-                        {/* Tanpa kategori berkuota/berbatas waktu: satu angka total + bar kapasitas. */}
-                        {!showCategorySeats && event.capacity != null && !isFull && (
-                          <p className="text-label-caps text-primary-container mt-0.5">
-                            {t("events.slotsLeft", { n: event.capacity - registeredCount })}
-                          </p>
-                        )}
-                        {!showCategorySeats && event.capacity != null && (
-                          <div
-                            className="mt-2 h-2 w-full rounded-full bg-surface-container-low overflow-hidden"
-                            role="progressbar"
-                            aria-label={t("events.capacityLabel")}
-                            aria-valuemin={0}
-                            aria-valuemax={event.capacity}
-                            aria-valuenow={Math.min(registeredCount, event.capacity)}
-                          >
+                {/* Jumlah pendaftar disembunyikan: blok ini hanya tampil kalau masih ada isinya. */}
+                {(event.showRegistrantCount ||
+                  (isPast ? event.finalAttendeeCount != null || !!event.attendanceNote : showCategorySeats)) && (
+                  <div className="flex items-start gap-3">
+                    <Users className="text-primary-container shrink-0 mt-0.5" size={18} aria-hidden="true" />
+                    <div className="flex-1">
+                      {isPast ? (
+                        <>
+                          <p className="text-label-caps uppercase text-on-surface-variant mb-0.5">{t("events.attendance")}</p>
+                          {(event.finalAttendeeCount != null || event.showRegistrantCount) && (
+                            <p className="text-body-md text-on-background font-semibold">
+                              {event.finalAttendeeCount != null
+                                ? t("events.attendedCount", { count: event.finalAttendeeCount })
+                                : t("events.registered", { count: registeredCount })}
+                            </p>
+                          )}
+                          {event.attendanceNote && (
+                            <p className="text-label-caps text-on-surface-variant mt-0.5">{event.attendanceNote}</p>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <p className="text-label-caps uppercase text-on-surface-variant mb-0.5">{t("events.attendees")}</p>
+                          {event.showRegistrantCount && (
+                            <p className="text-body-md text-on-background font-semibold">
+                              {t("events.registered", { count: registeredCount })}
+                              {!showCategorySeats && event.capacity ? ` / ${event.capacity}` : ""}
+                            </p>
+                          )}
+                          {/* Tanpa kategori berkuota/berbatas waktu: satu angka total + bar kapasitas. */}
+                          {event.showRegistrantCount && !showCategorySeats && event.capacity != null && !isFull && (
+                            <p className="text-label-caps text-primary-container mt-0.5">
+                              {t("events.slotsLeft", { n: event.capacity - registeredCount })}
+                            </p>
+                          )}
+                          {event.showRegistrantCount && !showCategorySeats && event.capacity != null && (
                             <div
-                              className={`h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none ${
-                                isFull ? "bg-error" : "bg-primary-container"
-                              }`}
-                              style={{ width: `${Math.min(100, (registeredCount / event.capacity) * 100)}%` }}
-                            />
-                          </div>
-                        )}
-                        {/* Dengan kategori (mis. NYALA Offline berkuota + Online): total cukup satu angka di atas,
-                            lalu satu baris per kategori. Bar hanya untuk kategori berkuota; keterangan pendek
-                            (sisa slot, tanggal tutup) hanya kalau ada isinya. */}
-                        {showCategorySeats && (
-                          <ul className="mt-3 flex flex-col gap-3">
-                            {seats.feeOptions.map((o) => {
-                              const note = o.isClosed
-                                ? t("events.categoryClosed")
-                                : o.isFull
-                                  ? t("events.quotaFull")
-                                  : [
-                                      o.remaining != null ? t("events.slotsLeft", { n: o.remaining }) : null,
-                                      o.registrationDeadline
-                                        ? t("events.categoryCloses", {
-                                            date: new Date(o.registrationDeadline).toLocaleDateString(INTL_LOCALE[locale], {
-                                              day: "numeric",
-                                              month: "short",
-                                              timeZone: "Asia/Shanghai",
-                                            }),
-                                          })
-                                        : null,
-                                    ]
-                                      .filter(Boolean)
-                                      .join(" · ");
-                              return (
-                                <li key={o.id} className="flex flex-col gap-1.5">
-                                  <div className="flex items-baseline justify-between gap-3 text-body-md">
-                                    <span className="font-medium text-on-background">{o.label}</span>
-                                    <span className="tabular-nums text-on-surface-variant">
-                                      {o.quota != null ? `${o.registered} / ${o.quota}` : t("events.registered", { count: o.registered })}
-                                    </span>
-                                  </div>
-                                  {o.quota != null && (
-                                    <div
-                                      className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container-low"
-                                      role="progressbar"
-                                      aria-label={`${t("events.capacityLabel")}: ${o.label}`}
-                                      aria-valuemin={0}
-                                      aria-valuemax={o.quota}
-                                      aria-valuenow={Math.min(o.registered, o.quota)}
-                                    >
-                                      <div
-                                        className={`h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none ${
-                                          o.isFull ? "bg-error" : "bg-primary-container"
-                                        }`}
-                                        style={{ width: `${Math.min(100, (o.registered / o.quota) * 100)}%` }}
-                                      />
+                              className="mt-2 h-2 w-full rounded-full bg-surface-container-low overflow-hidden"
+                              role="progressbar"
+                              aria-label={t("events.capacityLabel")}
+                              aria-valuemin={0}
+                              aria-valuemax={event.capacity}
+                              aria-valuenow={Math.min(registeredCount, event.capacity)}
+                            >
+                              <div
+                                className={`h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none ${
+                                  isFull ? "bg-error" : "bg-primary-container"
+                                }`}
+                                style={{ width: `${Math.min(100, (registeredCount / event.capacity) * 100)}%` }}
+                              />
+                            </div>
+                          )}
+                          {/* Dengan kategori (mis. NYALA Offline berkuota + Online): total cukup satu angka di atas,
+                              lalu satu baris per kategori. Bar hanya untuk kategori berkuota; keterangan pendek
+                              (sisa slot, tanggal tutup) hanya kalau ada isinya. */}
+                          {showCategorySeats && (
+                            <ul className="mt-3 flex flex-col gap-3">
+                              {seats.feeOptions.map((o) => {
+                                const note = o.isClosed
+                                  ? t("events.categoryClosed")
+                                  : o.isFull
+                                    ? t("events.quotaFull")
+                                    : [
+                                        event.showRegistrantCount && o.remaining != null ? t("events.slotsLeft", { n: o.remaining }) : null,
+                                        o.registrationDeadline
+                                          ? t("events.categoryCloses", {
+                                              date: new Date(o.registrationDeadline).toLocaleDateString(INTL_LOCALE[locale], {
+                                                day: "numeric",
+                                                month: "short",
+                                                timeZone: "Asia/Shanghai",
+                                              }),
+                                            })
+                                          : null,
+                                      ]
+                                        .filter(Boolean)
+                                        .join(" · ");
+                                return (
+                                  <li key={o.id} className="flex flex-col gap-1.5">
+                                    <div className="flex items-baseline justify-between gap-3 text-body-md">
+                                      <span className="font-medium text-on-background">{o.label}</span>
+                                      {event.showRegistrantCount && (
+                                        <span className="tabular-nums text-on-surface-variant">
+                                          {o.quota != null ? `${o.registered} / ${o.quota}` : t("events.registered", { count: o.registered })}
+                                        </span>
+                                      )}
                                     </div>
-                                  )}
-                                  {note && (
-                                    <p className={`text-body-sm ${o.isFull || o.isClosed ? "text-error" : "text-on-surface-variant"}`}>
-                                      {note}
-                                    </p>
-                                  )}
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        )}
-                      </>
-                    )}
+                                    {event.showRegistrantCount && o.quota != null && (
+                                      <div
+                                        className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container-low"
+                                        role="progressbar"
+                                        aria-label={`${t("events.capacityLabel")}: ${o.label}`}
+                                        aria-valuemin={0}
+                                        aria-valuemax={o.quota}
+                                        aria-valuenow={Math.min(o.registered, o.quota)}
+                                      >
+                                        <div
+                                          className={`h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none ${
+                                            o.isFull ? "bg-error" : "bg-primary-container"
+                                          }`}
+                                          style={{ width: `${Math.min(100, (o.registered / o.quota) * 100)}%` }}
+                                        />
+                                      </div>
+                                    )}
+                                    {note && (
+                                      <p className={`text-body-sm ${o.isFull || o.isClosed ? "text-error" : "text-on-surface-variant"}`}>
+                                        {note}
+                                      </p>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
                 {!isPast && event.registrationDeadline && (
                   <p className="text-label-caps text-on-surface-variant">
                     {t("events.regDeadline", {

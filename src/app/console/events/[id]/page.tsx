@@ -931,6 +931,12 @@ export default async function ConsoleEventDetailPage({ params }: { params: Promi
                 label="Tanyakan cabang PPI ke peserta yang belum isi sensus"
                 hint="Matikan untuk acara terbuka yang tidak perlu tahu asal cabang peserta."
               />
+              <CheckField
+                name="showRegistrantCount"
+                defaultChecked={event.showRegistrantCount}
+                label="Tampilkan jumlah pendaftar di halaman publik"
+                hint="Matikan agar jumlah terdaftar, bar kapasitas, dan sisa slot disembunyikan. Keterangan kuota penuh tetap tampil, dan konsol tetap menunjukkan angkanya."
+              />
               <div className="flex flex-col gap-1">
                 <span className="text-label-caps uppercase tracking-wide text-on-surface-variant">Batas pendaftaran</span>
                 <input

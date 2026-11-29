@@ -535,6 +535,8 @@ export const events = pgTable("events", {
   offersAttendanceMode: boolean("offers_attendance_mode").notNull().default(false),
   // Tanyakan cabang PPI ke peserta yang sensusnya belum lengkap (migrasi 0062).
   askBranch: boolean("ask_branch").notNull().default(true),
+  // Halaman publik menampilkan jumlah pendaftar, bar kapasitas, dan sisa slot.
+  showRegistrantCount: boolean("show_registrant_count").notNull().default(true),
   groupQrOnlineUrl: text("group_qr_online_url"),
   groupQrOfflineUrl: text("group_qr_offline_url"),
   // Warna halaman acara (opsional) - biar halaman terasa senada dengan poster.
