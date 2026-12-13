@@ -1,5 +1,5 @@
 import { asc, count, desc, eq } from "drizzle-orm";
-import { AlertCircle, ArrowLeft } from "lucide-react";
+import { AlertCircle, ArrowLeft, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { db } from "@/db";
 import { eventDivisions, events, formApplications, formFields } from "@/db/schema";
@@ -235,12 +235,14 @@ export default async function FormManagePage({ params }: { params: Promise<{ for
                 diterima server (isFormGroupQrUrl) — CSP juga hanya mengizinkan
                 gambar dari blob store. */}
             <FileUpload
+              key={form.groupQrUrl ?? "no-qr"}
               name="groupQrUrl"
               folder="form-qr"
               label="Gambar QR grup"
               allowPaste={false}
+              autoUpload
               defaultValue={form.groupQrUrl ?? ""}
-              hint="Screenshot QR grup (mis. grup WeChat panitia). Tampil di halaman setelah mengirim. QR grup WeChat kedaluwarsa setelah 7 hari — unggah ulang kalau sudah lewat."
+              hint="Screenshot QR grup (mis. grup WeChat panitia). Langsung terunggah setelah dipilih, lalu klik Simpan Setelan. Tampil di halaman setelah mengirim. QR grup WeChat kedaluwarsa setelah 7 hari — unggah ulang kalau sudah lewat."
             />
             {form.groupQrUrl && (
               <CheckboxField
@@ -469,20 +471,56 @@ export default async function FormManagePage({ params }: { params: Promise<{ for
 
       <CollapsibleSection
         title="Pratinjau Formulir"
-        description="Tampilan yang dilihat pelamar (kolom identitas memakai contoh). Belum bisa dikirim."
+        description="Tampilan yang dilihat pelamar (kolom identitas memakai contoh) beserta layar setelah mengirim. Belum bisa dikirim."
         className="mt-8"
         defaultOpen={false}
       >
-        <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 max-w-2xl">
-          <FormRenderer
-            formId={form.id}
-            kind={form.kind}
-            fields={fieldDefs}
-            bphRoles={form.bphRoles}
-            divisions={previewDivisions}
-            prefill={{ fullName: "Nama Pengurus (contoh)", divisionName: "Divisi Asal (contoh)" }}
-            preview
-          />
+        <div className="flex flex-col gap-6 max-w-2xl">
+          <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-6">
+            <FormRenderer
+              formId={form.id}
+              kind={form.kind}
+              fields={fieldDefs}
+              bphRoles={form.bphRoles}
+              divisions={previewDivisions}
+              prefill={{ fullName: "Nama Pengurus (contoh)", divisionName: "Divisi Asal (contoh)" }}
+              preview
+            />
+          </div>
+
+          <div className="bg-surface-container-lowest border border-outline-variant rounded-xl px-6 py-8 text-center">
+            <p className="text-label-caps uppercase tracking-wide text-on-surface-variant mb-4">
+              Pratinjau layar setelah mengirim
+            </p>
+            <CheckCircle2 className="text-primary-container mx-auto mb-3" size={36} aria-hidden />
+            <p className="text-label-caps uppercase tracking-wide text-gold-ink mb-1.5">{FORM_KIND_LABEL[form.kind]}</p>
+            <h3 className="text-headline-md text-on-background mb-2">Jawaban terkirim</h3>
+            <p className="text-body-md text-on-surface-variant whitespace-pre-wrap">{form.confirmationMessage}</p>
+            {form.groupQrUrl ? (
+              <div className="deco-frame mt-6 rounded-lg bg-surface-container-low p-6 flex flex-col items-center gap-3">
+                <h4 className="text-headline-sm text-on-background">Gabung grup panitia</h4>
+                {/* <img> biasa (bukan next/image): QR butuh piksel tajam, rasio asli. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={form.groupQrUrl}
+                  alt="QR grup panitia"
+                  className="w-full max-w-[260px] h-auto rounded-lg border border-outline-variant bg-white p-2"
+                />
+                {form.groupQrNote && (
+                  <p className="text-body-sm text-on-surface-variant whitespace-pre-wrap">{form.groupQrNote}</p>
+                )}
+                <p className="text-label-sm text-on-surface-variant">
+                  {form.groupQrAudience === "accepted"
+                    ? "Aturan saat ini: hanya tampil setelah lamaran diterima."
+                    : "Aturan saat ini: tampil untuk semua yang sudah mengirim."}
+                </p>
+              </div>
+            ) : (
+              <p className="mt-5 text-body-sm text-on-surface-variant">
+                QR grup panitia belum dipasang (opsional — bisa diatur di Setelan).
+              </p>
+            )}
+          </div>
         </div>
       </CollapsibleSection>
     </div>

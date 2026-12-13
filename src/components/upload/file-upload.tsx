@@ -28,6 +28,15 @@ type Props = {
   compressImages?: boolean;
 };
 
+const NON_IMAGE_EXT_RE = /\.(pdf|docx?|xlsx?|pptx?|txt|csv|zip)(?:$|[?#])/i;
+
+function canPreviewAsImage(url: string, accept: string): boolean {
+  if (!url) return false;
+  if (!/^https:\/\//i.test(url)) return false;
+  if (NON_IMAGE_EXT_RE.test(url)) return false;
+  return accept.includes("image");
+}
+
 export function FileUpload({
   name,
   folder,
@@ -45,10 +54,16 @@ export function FileUpload({
   const [value, setValue] = useState(defaultValue ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [failedPreviewSrc, setFailedPreviewSrc] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Tampilkan pratinjau lokal (file baru) atau gambar yang sudah tersimpan di
+  // `value` (mis. QR grup panitia / foto inventaris setelah disimpan).
+  const candidatePreview = preview ?? (canPreviewAsImage(value, accept) ? value : null);
+  const previewSrc = candidatePreview && candidatePreview !== failedPreviewSrc ? candidatePreview : null;
 
   function pickFile(f: File | null) {
     if (!f) return;
@@ -152,14 +167,19 @@ export function FileUpload({
             : "border-outline-variant bg-surface-container-lowest hover:bg-surface-container-low"
         }`}
       >
-        {preview ? (
+        {previewSrc ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={preview} alt={t("upload.preview")} className="max-h-40 rounded-md object-contain" />
+          <img
+            src={previewSrc}
+            alt={t("upload.preview")}
+            onError={() => setFailedPreviewSrc(previewSrc)}
+            className="max-h-40 rounded-md object-contain bg-white/80 p-1"
+          />
         ) : (
           <ImageIcon className="text-outline-variant" size={28} />
         )}
         <p className="text-body-sm text-on-surface-variant">
-          {file ? file.name : t("upload.dropImage")}
+          {file ? file.name : previewSrc ? t("upload.replaceImage") : t("upload.dropImage")}
         </p>
         <input
           ref={inputRef}
