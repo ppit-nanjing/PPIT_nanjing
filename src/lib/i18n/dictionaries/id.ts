@@ -1046,11 +1046,15 @@ export const id = {
   "upload.errForbidden": "Kamu tidak punya akses untuk mengunggah ke folder ini.",
   "upload.errNoFile": "Tidak ada berkas yang dipilih.",
   "upload.errFolder": "Folder tujuan tidak valid.",
-  "upload.errTooLarge": "Berkas terlalu besar (maks {{mb}}MB).",
+  "upload.errTooLarge": "Berkas terlalu besar (maks {{mb}} MB). Kecilkan atau kompres berkasnya dulu lalu coba lagi.",
+  "upload.errEmpty": "Berkas kosong (0 byte). Pilih berkas lain yang valid.",
   "upload.errType": "Tipe berkas tidak didukung.",
   "upload.errNotConfigured": "Unggah berkas belum dikonfigurasi.",
   "upload.errRateLimited": "Terlalu banyak unggahan dalam waktu singkat. Coba lagi beberapa saat lagi, atau masuk ke akunmu.",
+  "upload.errTimeout": "Unggahan habis waktu (timeout). Periksa koneksi atau kecilkan ukuran berkas lalu coba lagi.",
+  "upload.errNetwork": "Koneksi terputus saat mengunggah. Periksa internet kamu lalu coba lagi.",
   "upload.errServer": "Unggah gagal di server. Coba lagi; kalau berkasnya besar, kecilkan dulu (di bawah 4 MB).",
+  "upload.sizeHint": "Maks. {{mb}} MB (PDF, gambar, dokumen, atau ZIP).",
 
   // Email/password auth errors (src/app/actions/auth.ts)
   "auth.errEmailInvalid": "Format email tidak valid.",

@@ -1043,11 +1043,15 @@ export const en = {
   "upload.errForbidden": "You do not have access to upload to this folder.",
   "upload.errNoFile": "No file was selected.",
   "upload.errFolder": "That target folder is not valid.",
-  "upload.errTooLarge": "That file is too large (max {{mb}}MB).",
+  "upload.errTooLarge": "That file is too large (max {{mb}} MB). Compress or shrink it first, then try again.",
+  "upload.errEmpty": "That file is empty (0 bytes). Choose another valid file.",
   "upload.errType": "That file type is not supported.",
   "upload.errRateLimited": "Too many uploads in a short time. Try again in a little while, or sign in.",
   "upload.errNotConfigured": "File uploads are not configured yet.",
+  "upload.errTimeout": "The upload timed out. Check your connection or shrink the file, then try again.",
+  "upload.errNetwork": "Connection lost while uploading. Check your internet connection and try again.",
   "upload.errServer": "The upload failed on the server. Try again; if the file is large, shrink it below 4 MB first.",
+  "upload.sizeHint": "Max {{mb}} MB (PDF, image, document, or ZIP).",
 
   // Email/password auth errors (src/app/actions/auth.ts)
   "auth.errEmailInvalid": "That email address is not valid.",
