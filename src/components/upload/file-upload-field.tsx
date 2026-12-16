@@ -3,7 +3,12 @@
 import { useState, type ChangeEvent } from "react";
 import { Upload, Loader2, FileText, X } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
-import { uploadErrorMessage } from "./upload-error";
+import {
+  MAX_CLIENT_UPLOAD_MB,
+  formatUploadError,
+  readUploadResult,
+  validateUploadBlob,
+} from "./upload-error";
 
 export function FileUploadField({
   name,
@@ -24,22 +29,24 @@ export function FileUploadField({
   const [error, setError] = useState("");
 
   async function onSelect(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
     setBusy(true);
     setError("");
     try {
+      validateUploadBlob(file, t);
       const fd = new FormData();
       fd.append("file", file);
       fd.append("folder", folder);
       const res = await fetch("/api/upload", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(uploadErrorMessage(t, data));
-      setUrl(data.url);
+      setUrl(await readUploadResult(res, t));
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("upload.errFailed"));
+      setError(formatUploadError(err, t));
     } finally {
       setBusy(false);
+      // Reset agar pemilihan ulang berkas yang sama (mis. setelah dikompres) tetap memicu onChange.
+      input.value = "";
     }
   }
 
@@ -66,11 +73,14 @@ export function FileUploadField({
           )}
         </div>
       ) : (
-        <label className="inline-flex items-center gap-2 bg-soft-gray text-on-background rounded-md px-4 py-3 cursor-pointer hover:bg-surface-container transition-colors">
-          {busy ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} className="text-primary-container" />}
-          <span className="text-body-md">{busy ? t("upload.uploading") : t("upload.choose")}</span>
-          <input type="file" className="hidden" onChange={onSelect} disabled={disabled || busy} />
-        </label>
+        <div className="flex flex-col gap-1.5">
+          <label className="inline-flex items-center gap-2 self-start bg-soft-gray text-on-background rounded-md px-4 py-3 cursor-pointer hover:bg-surface-container transition-colors">
+            {busy ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} className="text-primary-container" />}
+            <span className="text-body-md">{busy ? t("upload.uploading") : t("upload.choose")}</span>
+            <input type="file" className="hidden" onChange={onSelect} disabled={disabled || busy} />
+          </label>
+          <span className="text-body-sm text-on-surface-variant">{t("upload.sizeHint", { mb: MAX_CLIENT_UPLOAD_MB })}</span>
+        </div>
       )}
       {required && !url && <span className="text-label-caps text-on-surface-variant">{t("upload.required")}</span>}
       {error && <p className="text-body-sm text-error">{error}</p>}

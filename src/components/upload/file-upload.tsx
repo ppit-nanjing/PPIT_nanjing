@@ -3,7 +3,7 @@
 import { useState, useRef, type DragEvent } from "react";
 import { Upload, Loader2, ImageIcon, X, CheckCircle2 } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
-import { readUploadResult } from "./upload-error";
+import { formatUploadError, readUploadResult, validateUploadBlob } from "./upload-error";
 import { compressImage, imageExtension } from "@/lib/image-compress";
 
 type Props = {
@@ -87,13 +87,14 @@ export function FileUpload({
         const base = name.replace(/\.[^.]+$/, "") || "image";
         name = `${base}.${imageExtension(payload.type)}`;
       }
+      validateUploadBlob(payload, t);
       const fd = new FormData();
       fd.append("file", new File([payload], name, { type: payload.type }));
       fd.append("folder", folder);
       const res = await fetch("/api/upload", { method: "POST", body: fd });
       setValue(await readUploadResult(res, t));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("upload.errFailed"));
+      setError(formatUploadError(e, t));
     } finally {
       setUploading(false);
     }
