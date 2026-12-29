@@ -58,6 +58,8 @@
 - [Equipment Lending Flow](./Equipment%20Lending%20Flow.md)
 - [Rencana Peta Interaktif](./Rencana%20Peta%20Interaktif.md) — **tahap 1 dibangun dan disetujui, belum di-merge**: `/coverage` dan `/map` tersambung dan bisa diklik (wilayah → Nanjing → distrik → kampus & tempat), cara kerjanya, keadaan data, tahap berikutnya, dan yang perlu diputuskan
 - [Sensus Profile Flow](./Sensus%20Profile%20Flow.md)
+- [Guidebook Maba](./Guidebook%20Maba.md) — **rencana + sebagian jadi** (issue #65): panduan bertahap + checklist, isi dari PDF, jawaban AI hanya dari isi guidebook, jalur edit di console. Isi topiknya masuk ke database lewat `src/db/ingest-guide.ts` dari markdown di [`docs/guidebook/`](guidebook/). Yang sudah ada di branch `feat/chatbot`: skema `guide_chunks`/`guide_meta` (migrasi `0057_guidebook.sql`, sudah jalan di database lokal, belum di Neon produksi), chunker + renderer markdown, halaman `/console/docs/guidebook` untuk menulis topik sekaligus diagnostik korpus, 23 topik untuk maba (9 dari PDF + 8 topik pengetahuan sehari-hari + 6 topik celah 2026-10-14, sembilan belas di antaranya punya versi Inggris di [`docs/guidebook/en/`](guidebook/en/)), dan pencarian bantuan yang jawabannya cuma dari artikel publik. Mutu pencariannya dijaga `src/db/eval-guidebook.ts` dengan soal-soal di `docs/guidebook-golden.json` (recall@4 81/81 pada 2026-10-14)
+- [Amap Place Mapping](./Amap%20Place%20Mapping.md) — daftar 16 rumah ibadah di korpus guidebook dengan kolom kosong untuk nama dan link POI Amap, diisi tangan karena Amap memakai ejaan nama sendiri
 
 ## 🛠️ Screens — Admin Console
 
