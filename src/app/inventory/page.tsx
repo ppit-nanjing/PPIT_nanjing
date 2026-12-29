@@ -1,4 +1,4 @@
-import { ilike, and, eq } from "drizzle-orm";
+import { ilike, and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { inventoryItems } from "@/db/schema";
 import { SiteNav } from "@/components/site-nav";
@@ -8,6 +8,7 @@ import { Package, MapPin, Search } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { conditionLabel } from "@/lib/inventory-labels";
+import { PhotoZoom } from "@/components/photo-zoom";
 import { getT } from "@/lib/i18n/server";
 
 export default async function InventoryPage({
@@ -17,16 +18,18 @@ export default async function InventoryPage({
 }) {
   const { q, category } = await searchParams;
 
-  const conditions = [];
+  // Barang "Dipensiunkan" disembunyikan dari publik (riwayat pinjamnya tetap ada di konsol).
+  const listed = ne(inventoryItems.condition, "retired");
+  const conditions = [listed];
   if (q) conditions.push(ilike(inventoryItems.name, `%${q}%`));
   if (category) conditions.push(eq(inventoryItems.category, category));
 
   const items = await db
     .select()
     .from(inventoryItems)
-    .where(conditions.length > 0 ? and(...conditions) : undefined);
+    .where(and(...conditions));
 
-  const allItems = await db.select({ category: inventoryItems.category }).from(inventoryItems);
+  const allItems = await db.select({ category: inventoryItems.category }).from(inventoryItems).where(listed);
   const categories = [...new Set(allItems.map((i) => i.category).filter((c): c is string => !!c))];
 
   const { t } = await getT();
@@ -113,7 +116,7 @@ export default async function InventoryPage({
         )}
       </PageHeader>
 
-      <main className="max-w-[var(--container-max)] mx-auto px-[var(--spacing-container-padding)] pb-24">
+      <main className="max-w-[var(--container-max)] mx-auto px-[var(--spacing-container-padding)] pt-12 pb-24">
         {items.length === 0 ? (
           <div role="status" aria-live="polite" className="flex flex-col items-center text-center py-24">
             <Package className="text-outline-variant mb-4" size={40} aria-hidden />
@@ -147,7 +150,7 @@ export default async function InventoryPage({
               >
                 <div className="h-40 bg-surface-container-low flex items-center justify-center overflow-hidden relative">
                   <span
-                    className={`absolute top-3 left-3 flex items-center gap-1.5 bg-surface-container-lowest/90 backdrop-blur text-label-caps uppercase px-2.5 py-1 rounded-md shadow-sm ${
+                    className={`absolute top-3 left-3 z-10 pointer-events-none flex items-center gap-1.5 bg-surface-container-lowest/90 backdrop-blur text-label-caps uppercase px-2.5 py-1 rounded-md shadow-sm ${
                       item.availableQuantity > 0 ? "text-primary-container" : "text-secondary"
                     }`}
                   >
@@ -155,13 +158,15 @@ export default async function InventoryPage({
                     {item.availableQuantity > 0 ? t("inventory.available") : t("inventory.unavailable")}
                   </span>
                   {item.imageUrl ? (
-                    <Image
-                      src={item.imageUrl}
-                      alt={item.name}
-                      fill
-                      sizes="(max-width: 768px) 100vw, 33vw"
-                      className="object-cover"
-                    />
+                    <PhotoZoom image={item.imageUrl} alt={item.name} className="absolute! inset-0 focus-visible:ring-inset focus-visible:ring-offset-0">
+                      <Image
+                        src={item.imageUrl}
+                        alt={item.name}
+                        fill
+                        sizes="(max-width: 768px) 100vw, 33vw"
+                        className="object-cover"
+                      />
+                    </PhotoZoom>
                   ) : (
                     <Package className="text-outline-variant" size={28} aria-hidden />
                   )}

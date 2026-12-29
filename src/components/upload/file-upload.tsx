@@ -3,7 +3,7 @@
 import { useState, useRef, type DragEvent } from "react";
 import { Upload, Loader2, ImageIcon, X, CheckCircle2 } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
-import { readUploadResult } from "./upload-error";
+import { formatUploadError, readUploadResult, validateUploadBlob } from "./upload-error";
 import { compressImage, imageExtension } from "@/lib/image-compress";
 
 type Props = {
@@ -87,13 +87,14 @@ export function FileUpload({
         const base = name.replace(/\.[^.]+$/, "") || "image";
         name = `${base}.${imageExtension(payload.type)}`;
       }
+      validateUploadBlob(payload, t);
       const fd = new FormData();
       fd.append("file", new File([payload], name, { type: payload.type }));
       fd.append("folder", folder);
       const res = await fetch("/api/upload", { method: "POST", body: fd });
       setValue(await readUploadResult(res, t));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("upload.errFailed"));
+      setError(formatUploadError(e, t));
     } finally {
       setUploading(false);
     }
@@ -122,6 +123,20 @@ export function FileUpload({
         />
       )}
       {!allowPaste && value && <input type="hidden" name={name} value={value} />}
+      {/* Tanpa kolom tempel, `required` tak punya kontrol yang bisa divalidasi browser. Input tak
+          terlihat ini kosong sampai unggahan SELESAI, jadi form tak bisa dikirim saat pratinjau sudah
+          muncul tapi berkasnya masih terunggah. Sengaja tanpa setCustomValidity: form bertahap
+          melepas `required` di langkah tersembunyi, dan pesan kustom akan tetap menahan form. */}
+      {!allowPaste && required && (
+        <input
+          aria-hidden="true"
+          tabIndex={-1}
+          required
+          value={value}
+          onChange={() => {}}
+          className="sr-only"
+        />
+      )}
       {allowPaste && autoUpload && <input type="hidden" name={name} value={value} />}
 
       <div

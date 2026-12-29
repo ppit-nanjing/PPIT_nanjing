@@ -17,6 +17,7 @@ import { checkInBlockReason, checkInClosedReason, type CheckInBlock } from "@/li
 import { WIF_2026_KELOMPOK, normalizeNameForKelompok } from "@/lib/wif-2026-kelompok";
 import { sanitizeDescriptionHtml } from "@/lib/sanitize-description-html";
 import { scheduleLiveSheetSync } from "@/lib/live-sheets";
+import { parseChinaLocalInput } from "@/lib/datetime";
 
 function slugify(title: string) {
   return (
@@ -100,17 +101,15 @@ export async function createEvent(_prev: EventFormState, formData: FormData): Pr
   if (locationUrl2Raw && !isValidHttpUrl(locationUrl2Raw)) {
     return { error: "Link lokasi (2) harus diawali http:// atau https://" };
   }
-  const startAt = formData.get("startAt") ? new Date(String(formData.get("startAt"))) : null;
-  const endAt = formData.get("endAt") ? new Date(String(formData.get("endAt"))) : null;
+  const startAt = parseChinaLocalInput(formData.get("startAt"));
+  const endAt = parseChinaLocalInput(formData.get("endAt"));
   // Waktu selesai dipakai kunci kepanitiaan (isCommitteeLocked) dan status
   // "sudah lewat"; selesai sebelum mulai membuat keduanya salah hitung.
   if (startAt && endAt && endAt <= startAt) {
     return { error: "Waktu selesai harus setelah waktu mulai." };
   }
 
-  const scheduledPublishAt = isFull && formData.get("scheduledPublishAt")
-    ? new Date(String(formData.get("scheduledPublishAt")))
-    : null;
+  const scheduledPublishAt = isFull ? parseChinaLocalInput(formData.get("scheduledPublishAt")) : null;
   // "intent=draft" forces a plain draft even when a publish schedule is set;
   // otherwise a set schedule keeps the event in 'scheduled' (hidden) state.
   const intent = String(formData.get("intent") ?? "schedule");
@@ -130,12 +129,8 @@ export async function createEvent(_prev: EventFormState, formData: FormData): Pr
       coverImageUrl: String(formData.get("coverImageUrl") ?? "").trim() || null,
       startAt,
       endAt,
-      registrationDeadline: formData.get("registrationDeadline")
-        ? new Date(String(formData.get("registrationDeadline")))
-        : null,
-      earlyBirdUntil: formData.get("earlyBirdUntil")
-        ? new Date(String(formData.get("earlyBirdUntil")))
-        : null,
+      registrationDeadline: parseChinaLocalInput(formData.get("registrationDeadline")),
+      earlyBirdUntil: parseChinaLocalInput(formData.get("earlyBirdUntil")),
       capacity: formData.get("capacity") ? Number(formData.get("capacity")) : null,
       requiresSensus: formData.get("requiresSensus") === "on",
       requiresBiodata: formData.get("requiresBiodata") === "on",
@@ -204,17 +199,21 @@ export async function createEvent(_prev: EventFormState, formData: FormData): Pr
   redirect(`/console/events/${created.id}`);
 }
 
-// Form edit acara dipecah tiga sesuai tingkat aksesnya (lihat
-// event-capabilities.ts): Info & Pengaturan (event.editInfo, BPH Panitia),
-// Deskripsi & Agenda (event.editContent, DASAR), Setelah Acara
-// (event.postEventReport, DASAR). Status/publikasi lewat setEventStatus.
+// Form edit acara dipecah per kartu di panel admin, masing-masing hanya
+// menulis kolomnya sendiri (kartu lain tidak ikut tertimpa saat disimpan):
+// - tab Acara: Info Acara (updateEventInfo) dan Deskripsi & Agenda (updateEventContent)
+// - tab Formulir: Aturan Pendaftaran (updateEventRegistrationRules), Biaya &
+//   Pembayaran (updateEventPayment), Setelah Mendaftar (updateEventAfterRegister)
+// - tab Panitia: saklar volunteer (updateEventVolunteerSignup)
+// - tab Pasca-Acara: Setelah Acara (updateEventPostReport)
+// Wewenang per kartu lihat event-capabilities.ts. Status/publikasi lewat setEventStatus.
 
 async function revalidateEventPaths(id: string, slug?: string | null) {
   revalidatePath(`/console/events/${id}`);
   if (slug) revalidatePath(`/events/${slug}`);
 }
 
-/** Bagian 1–2: identitas acara + aturan pendaftaran + HTM + jadwal rilis. */
+/** Kartu Info Acara (tab Acara): identitas, waktu, kapasitas, tampilan, jadwal rilis. */
 export async function updateEventInfo(id: string, formData: FormData) {
   const access = await requireEventCapability(id, "event.editInfo");
   const title = String(formData.get("title") ?? "").trim();
@@ -227,8 +226,8 @@ export async function updateEventInfo(id: string, formData: FormData) {
   if (locationUrl2Raw && !isValidHttpUrl(locationUrl2Raw)) {
     throw new Error("Link lokasi (2) harus diawali http:// atau https://");
   }
-  const startAt = formData.get("startAt") ? new Date(String(formData.get("startAt"))) : null;
-  const endAt = formData.get("endAt") ? new Date(String(formData.get("endAt"))) : null;
+  const startAt = parseChinaLocalInput(formData.get("startAt"));
+  const endAt = parseChinaLocalInput(formData.get("endAt"));
   if (startAt && endAt && endAt <= startAt) {
     throw new Error("Waktu selesai harus setelah waktu mulai.");
   }
@@ -242,10 +241,7 @@ export async function updateEventInfo(id: string, formData: FormData) {
   // Tanpa izin, nilai kiriman diabaikan dan jadwal lama dibiarkan.
   const scheduledPublishAt = !access.canRelease
     ? before?.scheduledPublishAt ?? null
-    : formData.get("scheduledPublishAt")
-      ? new Date(String(formData.get("scheduledPublishAt")))
-      : null;
-  const isPaid = formData.get("isPaid") === "on";
+    : parseChinaLocalInput(formData.get("scheduledPublishAt"));
 
   await db
     .update(events)
@@ -258,22 +254,8 @@ export async function updateEventInfo(id: string, formData: FormData) {
       coverImageUrl: String(formData.get("coverImageUrl") ?? "").trim() || null,
       startAt,
       endAt,
-      registrationDeadline: formData.get("registrationDeadline")
-        ? new Date(String(formData.get("registrationDeadline")))
-        : null,
-      earlyBirdUntil: formData.get("earlyBirdUntil")
-        ? new Date(String(formData.get("earlyBirdUntil")))
-        : null,
       capacity: formData.get("capacity") ? Number(formData.get("capacity")) : null,
-      requiresSensus: formData.get("requiresSensus") === "on",
-      requiresBiodata: formData.get("requiresBiodata") === "on",
-      volunteerSignupOpen: formData.get("volunteerSignupOpen") === "on",
       scheduledPublishAt,
-      isPaid,
-      feeCny: parseFeeCny(formData),
-      paymentInstructions: String(formData.get("paymentInstructions") ?? "").trim() || null,
-      paymentQrUrl: String(formData.get("paymentQrUrl") ?? "").trim() || null,
-      alipayUid: String(formData.get("alipayUid") ?? "").trim() || null,
       themeBg: parseHex(formData, "themeBg"),
       themeAccent: parseHex(formData, "themeAccent"),
       themeAccent2: parseHex(formData, "themeAccent2"),
@@ -292,6 +274,44 @@ export async function updateEventInfo(id: string, formData: FormData) {
     await db.update(events).set({ status: "draft" }).where(eq(events.id, id));
   }
 
+  await revalidateEventPaths(id, before?.slug);
+}
+
+/** Kartu Aturan Pendaftaran (tab Formulir): siapa boleh daftar dan apa yang ditanyakan sistem. */
+export async function updateEventRegistrationRules(id: string, formData: FormData) {
+  await requireEventCapability(id, "event.editInfo");
+  const [before] = await db.select({ slug: events.slug }).from(events).where(eq(events.id, id));
+  await db
+    .update(events)
+    .set({
+      requiresSensus: formData.get("requiresSensus") === "on",
+      requiresBiodata: formData.get("requiresBiodata") === "on",
+      offersAttendanceMode: formData.get("offersAttendanceMode") === "on",
+      askBranch: formData.get("askBranch") === "on",
+      showRegistrantCount: formData.get("showRegistrantCount") === "on",
+      registrationDeadline: parseChinaLocalInput(formData.get("registrationDeadline")),
+    })
+    .where(eq(events.id, id));
+  await revalidateEventPaths(id, before?.slug);
+}
+
+/** Kartu Biaya & Pembayaran (tab Formulir): HTM, early bird, instruksi, QR bayar. */
+export async function updateEventPayment(id: string, formData: FormData) {
+  await requireEventCapability(id, "event.editInfo");
+  const [before] = await db.select({ slug: events.slug }).from(events).where(eq(events.id, id));
+  const isPaid = formData.get("isPaid") === "on";
+  await db
+    .update(events)
+    .set({
+      isPaid,
+      feeCny: parseFeeCny(formData),
+      earlyBirdUntil: parseChinaLocalInput(formData.get("earlyBirdUntil")),
+      paymentInstructions: String(formData.get("paymentInstructions") ?? "").trim() || null,
+      paymentQrUrl: String(formData.get("paymentQrUrl") ?? "").trim() || null,
+      alipayUid: String(formData.get("alipayUid") ?? "").trim() || null,
+    })
+    .where(eq(events.id, id));
+
   // An event can go free -> paid after people already registered (fee often
   // isn't known until a sponsor is confirmed). Anyone still "not_required"
   // now owes money and needs to show up in the verification queue. Only widens
@@ -306,7 +326,18 @@ export async function updateEventInfo(id: string, formData: FormData) {
   await revalidateEventPaths(id, before?.slug);
 }
 
-/** Aturan sertifikat & evaluasi, di tab Pasca-Acara. Wewenang yang sama dengan Info & Pengaturan. */
+/** Saklar pendaftaran volunteer publik (tab Panitia). */
+export async function updateEventVolunteerSignup(id: string, formData: FormData) {
+  await requireEventCapability(id, "event.editInfo");
+  const [before] = await db.select({ slug: events.slug }).from(events).where(eq(events.id, id));
+  await db
+    .update(events)
+    .set({ volunteerSignupOpen: formData.get("volunteerSignupOpen") === "on" })
+    .where(eq(events.id, id));
+  await revalidateEventPaths(id, before?.slug);
+}
+
+/** Aturan sertifikat & evaluasi, di tab Pasca-Acara. Wewenang yang sama dengan kartu Info Acara (event.editInfo). */
 export async function updateEventCertificateSettings(id: string, formData: FormData) {
   await requireEventCapability(id, "event.editInfo");
   const [before] = await db.select({ slug: events.slug }).from(events).where(eq(events.id, id));
@@ -321,7 +352,13 @@ export async function updateEventCertificateSettings(id: string, formData: FormD
   await revalidateEventPaths(id, before?.slug);
 }
 
-/** Bagian 3: deskripsi, agenda, info setelah daftar. Fitur DASAR panitia. */
+/** URL gambar QR yang dirender sebagai <img> di tiket: hanya https:// atau path situs, selain itu dibuang. */
+function imageUrlOrNull(value: FormDataEntryValue | null): string | null {
+  const v = String(value ?? "").trim();
+  return v.startsWith("https://") || (v.startsWith("/") && !v.startsWith("//")) ? v : null;
+}
+
+/** Kartu Deskripsi & Agenda (tab Acara). Fitur DASAR panitia. */
 export async function updateEventContent(id: string, formData: FormData) {
   await requireEventCapability(id, "event.editContent");
   const [before] = await db.select({ slug: events.slug }).from(events).where(eq(events.id, id));
@@ -343,9 +380,23 @@ export async function updateEventContent(id: string, formData: FormData) {
         return /^(<p><\/p>\s*)+$/.test(clean) ? null : clean;
       })(),
       agenda: String(formData.get("agenda") ?? "").trim() || null,
+    })
+    .where(eq(events.id, id));
+  await revalidateEventPaths(id, before?.slug);
+}
+
+/** Kartu Setelah Mendaftar (tab Formulir): info dan QR yang tampil di tiket. Fitur DASAR panitia. */
+export async function updateEventAfterRegister(id: string, formData: FormData) {
+  await requireEventCapability(id, "event.editContent");
+  const [before] = await db.select({ slug: events.slug }).from(events).where(eq(events.id, id));
+  await db
+    .update(events)
+    .set({
       confirmationInfo: String(formData.get("confirmationInfo") ?? "").trim() || null,
       confirmationContactQr1Url: String(formData.get("confirmationContactQr1Url") ?? "").trim() || null,
       confirmationContactQr2Url: String(formData.get("confirmationContactQr2Url") ?? "").trim() || null,
+      groupQrOnlineUrl: imageUrlOrNull(formData.get("groupQrOnlineUrl")),
+      groupQrOfflineUrl: imageUrlOrNull(formData.get("groupQrOfflineUrl")),
     })
     .where(eq(events.id, id));
   await revalidateEventPaths(id, before?.slug);
@@ -644,12 +695,13 @@ export async function saveFeeOption(formData: FormData) {
   const amountCny = parseAmountCny(formData);
   const quota = parseFeeOptionQuota(formData);
   const earlyBirdAmountCny = parseEarlyBirdAmountCny(formData);
+  const registrationDeadline = parseChinaLocalInput(formData.get("registrationDeadline"));
 
   const id = String(formData.get("id") ?? "").trim();
   if (id) {
     await db
       .update(eventFeeOptions)
-      .set({ label, amountCny, quota, earlyBirdAmountCny })
+      .set({ label, amountCny, quota, earlyBirdAmountCny, registrationDeadline })
       .where(and(eq(eventFeeOptions.id, id), eq(eventFeeOptions.eventId, eventId)));
   } else {
     const [{ maxOrder }] = await db
@@ -658,7 +710,7 @@ export async function saveFeeOption(formData: FormData) {
       .where(eq(eventFeeOptions.eventId, eventId));
     await db
       .insert(eventFeeOptions)
-      .values({ eventId, label, amountCny, quota, earlyBirdAmountCny, orderIndex: Number(maxOrder) + 1 });
+      .values({ eventId, label, amountCny, quota, earlyBirdAmountCny, registrationDeadline, orderIndex: Number(maxOrder) + 1 });
   }
   revalidatePath(`/console/events/${eventId}`);
 }

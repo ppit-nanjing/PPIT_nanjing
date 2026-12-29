@@ -18,14 +18,13 @@ const articles: { slug: string; section: string; title: string; content: string 
     slug: "dashboard",
     section: SERING_DIPAKAI,
     title: "Dashboard — Ringkasan Aktivitas",
-    content: `Halaman ini murni ringkasan, tidak ada yang perlu diisi.
+    content: `Halaman ini murni ringkasan, tidak ada yang perlu diisi. Yang tampil mengikuti modul yang dipegang akunmu.
 
-- Ringkasan: angka utama semua modul (anggota, sensus, kegiatan, dst).
-- Perlu Perhatian: daftar item yang butuh tindakan (lamaran menunggu, masukan baru, permintaan peminjaman, dst) — klik "Tinjau" untuk langsung ke modul terkait.
-- Aksi Cepat: jalan pintas ke alur kerja yang sering dipakai.
-- Aktivitas Terbaru: gabungan masukan, pendaftaran kegiatan, dan lamaran membership terbaru, diurutkan dari yang paling baru.
-
-Kalau "Perlu Perhatian" kosong, itu artinya semua sudah tertangani — bukan halamannya rusak.`,
+- Perlu Tindakan: antrean yang menunggu keputusan (acara menunggu persetujuan BPH, peminjaman terlambat, lamaran, masukan baru, dst). Klik barisnya untuk langsung ke modul terkait. Kalau kosong, artinya semua sudah tertangani, bukan halamannya rusak.
+- Kartu per modul: setiap kartu berisi angka utama dan cuplikan isinya (acara mendatang, barang yang sedang dipinjam, jumlah pengurus per divisi, lamaran terbaru, dst). Klik kartunya untuk membuka modul itu. Di kartu Kegiatan, klik baris acara untuk langsung membuka acaranya.
+- Pengurus tanpa modul melihat kartu "Kegiatan Saya" (acara yang kamu buat atau ikuti).
+- Kartu Formulir tampil untuk semua yang bisa membuka menu Formulir, tapi isinya hanya formulir yang kamu kelola. Lamaran Oprek yang belum kamu putuskan muncul di Perlu Tindakan.
+- Di paling bawah ada pita Dokumentasi: jumlah panduan dan 3 artikel yang terakhir diperbarui. Klik judulnya untuk membaca, atau klik pitanya untuk membuka semua panduan.`,
   },
   {
     slug: "pengguna",
@@ -179,35 +178,46 @@ Halaman Jawaban punya tombol Ekspor CSV — satu baris per pendaftar, satu kolom
     slug: "konten",
     section: SERING_DIPAKAI,
     title: "Konten — Berita & Galeri",
-    content: `Tulis Berita Baru
-- Judul: wajib.
-- Foto Sampul: opsional, upload atau URL.
-- Kategori: opsional.
-- Isi berita: ada tombol bantuan AI "Perbaiki" dan "Review" kalau mau dibantu merapikan tulisan.
-- Centang "Publikasikan sekarang": kalau dicentang langsung terbit; kalau tidak, tersimpan sebagai draft dan bisa diterbitkan belakangan.
-Judul tidak perlu unik — sistem otomatis bikin slug + kode acak supaya tidak bentrok.
+    content: `Halaman Konten punya dua tab: Berita dan Galeri. Bentuknya sama dengan daftar Kegiatan.
 
-Album Baru
-Judul Album wajib, Foto Sampul opsional. Setelah dibuat, kamu masuk ke halaman album itu untuk menambah foto satu-satu (tiap foto: URL gambar wajib, keterangan opsional).
+Berita
+- Tombol "Tulis Berita" (kanan atas) membuka form berita baru. Judul wajib; sampul, kategori, dan isi opsional. Di bawah isi berita ada dua bantuan AI: "Perbaiki teks pilihan" (blok teksnya dulu) dan "Minta saran AI" untuk mengecek judul dan isi.
+- Centang "Publikasikan sekarang" untuk langsung terbit. Kalau tidak dicentang, berita tersimpan sebagai draf.
+- Daftar dibagi menjadi Draf, Terbaru (berita terakhir yang terbit, tampil besar), dan Sudah Terbit. Klik judul untuk mengedit.
+- Tombol "⋯" di tiap kartu: Buka Halaman Publik, Arsipkan, dan Hapus Permanen. Arsipkan menyembunyikan berita dari situs tapi tetap tersimpan; berita yang diarsipkan ada di bagian Arsip paling bawah dan bisa dipulihkan ke draf. Hapus Permanen tidak bisa dibatalkan.
+- Kotak cari mencari judul, kategori, dan nama penulis.
+
+Galeri
+- Tombol "Album Baru" membuat album. Judul wajib, sampul opsional. Setelah dibuat, kamu masuk ke halaman album untuk mengunggah foto.
+- Di situs, album hanya menampilkan foto yang diberi bintang (sorotan). Album tanpa sorotan diberi tanda "Belum ada sorotan" dan tampil tanpa foto di situs, jadi beri bintang pada foto terbaik.
+- Isi juga "Tautan album lengkap" di halaman album supaya pengunjung bisa mengambil semua foto. Kartu album memberi tahu kalau tautan ini belum diisi.
 
 Soal upload gambar (berlaku di semua tempat upload: berita, galeri, inventaris)
-Maksimal 10 MB, format PNG/JPEG/WEBP saja. PENTING: pilih file dulu, lalu klik tombol Upload terpisah untuk dapat URL-nya sebelum submit form — memilih file saja belum otomatis meng-upload.`,
+Maksimal 10 MB, format PNG/JPEG/WEBP saja.`,
   },
   {
     slug: "katalog",
     section: SERING_BINGUNG,
     title: "Kota & Katalog — Tempat, Kampus, Merchandise, Donasi",
-    content: `Halaman ini gabungan beberapa hal berbeda yang semuanya menampilkan konten publik (Tempat, Kampus, Katalog):
+    content: `Halaman ini mengisi beberapa halaman publik sekaligus. Isinya dibagi ke tab di bagian atas; angka di tiap tab adalah jumlah isinya.
 
-- Tempat: Nama wajib, sisanya (kategori, distrik, alamat, gambar, tautan peta) opsional.
-- Wilayah Naungan: cuma 9 kota tetap, batas wilayahnya tidak bisa diedit — yang bisa diubah cuma jumlah mahasiswa, kontak, catatan per kota.
-- Distrik: Nama wajib — mengisi nama yang SAMA dengan yang sudah ada akan MENGUPDATE distrik itu, bukan bikin baru.
-- Universitas: Nama & Kota penting diisi, checkbox "Kampus mitra" untuk yang berstatus mitra resmi.
-- Merchandise: ini cuma etalase, BUKAN toko — tidak ada checkout. "Catatan pemesanan" biasanya diisi cara pesan (mis. lewat WhatsApp).
-- Sponsor & Mitra: Nama wajib, Tingkat pilih dari Mitra/Silver/Gold/Platinum.
+Cara pakainya sama di semua tab
+- Menambah: klik tombol "Tambah ...", isi formnya, simpan.
+- Mengubah: klik barisnya, form edit terbuka di bawahnya. Tombol Hapus ada di dalam form itu.
+- Mencari: kotak cari dan saringan muncul sendiri kalau daftarnya sudah panjang.
+- Kolom "Terjemahan Inggris" boleh dikosongkan; isinya diterjemahkan otomatis saat disimpan.
 
-Kanal & Laporan Donasi (cuma muncul untuk admin dengan akses Organisasi, bukan semua admin Konten)
-Kanal Donasi cuma menampilkan info rekening/QR — situs TIDAK memproses pembayaran apa pun. Kanal bisa diedit (tombol Edit — termasuk ganti QR/rekening) atau disembunyikan sementara lewat Sembunyikan/Tampilkan; tidak perlu hapus lalu bikin ulang. Laporan Donasi berisi laporan yang dikirim SENDIRI oleh donatur (self-report); sebelum menandai "Terverifikasi", cek dulu manual ke mutasi rekening — jangan percaya angka yang diketik donatur begitu saja. Tombol Export CSV mengunduh rekap untuk LPJ (termasuk catatan internal dan tautan bukti — perlakukan sebagai data finansial).
+Isi tiap tab
+- Tempat: Nama wajib, sisanya opsional. Distrik dipilih dari daftar, dan itulah yang menentukan tempat ini dihitung di distrik mana pada Peta Nanjing. Matikan "Tampil di situs publik" untuk menyembunyikan tanpa menghapus.
+- Kampus: Nama dan Kota penting diisi. Centang "Kampus mitra" untuk yang berstatus mitra resmi.
+- Distrik: teks pengantar tiap distrik Nanjing. Nama distrik tidak bisa diubah setelah dibuat. Teks ini belum ditampilkan di situs publik.
+- Wilayah Naungan: daftar kotanya tetap dan batas wilayahnya tidak bisa diedit. Yang diisi hanya jumlah mahasiswa, kontak, dan catatan tiap kota. Simpan per baris.
+- Merchandise: ini etalase, BUKAN toko, tidak ada checkout. Tulis cara memesannya di "Cara memesan" (mis. lewat WhatsApp).
+- Sponsor: Nama wajib, Tingkat pilih dari Mitra/Silver/Gold/Platinum.
+
+Tab Donasi (hanya muncul untuk akun dengan akses Organisasi)
+Laporan Donasi berisi laporan yang dikirim SENDIRI oleh donatur. Sebelum menekan Verifikasi, cocokkan dulu dengan mutasi rekening; jangan percaya angka yang diketik donatur begitu saja. Hanya yang terverifikasi yang tampil publik. Keputusan bisa dibatalkan dengan tombol Batalkan. Tombol Unduh CSV mengunduh rekap untuk LPJ (termasuk catatan internal dan tautan bukti, jadi perlakukan sebagai data keuangan).
+Kanal Donasi hanya menampilkan info rekening atau QR; situs TIDAK memproses pembayaran apa pun. Kanal bisa diedit atau disembunyikan sementara dari dalam form editnya, tidak perlu dihapus lalu dibuat ulang.
 
 Semua tombol Hapus di halaman ini meminta konfirmasi dulu, lalu menghapus permanen.`,
   },

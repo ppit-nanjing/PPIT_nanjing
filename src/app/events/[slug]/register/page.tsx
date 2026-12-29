@@ -15,6 +15,8 @@ import {
   users,
 } from "@/db/schema";
 import { NON_STUDENT_BRANCH } from "@/lib/membership-status";
+import { ATTENDANCE_MODES, feeOptionsByMode } from "@/lib/event-attendance-mode";
+import { FileUpload } from "@/components/upload/file-upload";
 import { hasCompletedSensus } from "@/lib/sensus-gate";
 import { handleFromLink, profileKeyForLabel, sensusKeyForLabel } from "@/lib/event-question-prefill";
 import { getEventAccess } from "@/lib/event-access";
@@ -30,6 +32,7 @@ import { EventThemeStyle } from "@/components/events/event-theme-style";
 import { registerForEvent, registerForEventPractice } from "@/app/actions/events";
 import { getT } from "@/lib/i18n/server";
 import { INTL_LOCALE } from "@/lib/i18n/config";
+import { hasChinaClockTime } from "@/lib/datetime";
 import { sortByCoverageOrder } from "@/lib/coverage-cities";
 
 export default async function EventRegisterPage({
@@ -54,9 +57,15 @@ export default async function EventRegisterPage({
         ? t("events.regErrFee")
         : err === "category_full"
           ? t("events.regErrCategoryFull")
+          : err === "category_closed"
+            ? t("events.regErrCategoryClosed")
           : err === "biodata"
             ? t("events.regErrBiodata")
-            : t("events.regErrGeneric");
+            : err === "attendance"
+              ? t("events.regErrAttendance")
+              : err === "payment"
+                ? t("events.regErrPayment")
+                : t("events.regErrGeneric");
 
   const [event] = await db.select().from(events).where(and(eq(events.slug, slug), isNull(events.deletedAt)));
   if (!event) notFound();
@@ -79,7 +88,7 @@ export default async function EventRegisterPage({
     .select()
     .from(eventRegistrations)
     .where(and(eq(eventRegistrations.eventId, event.id), eq(eventRegistrations.userId, userId)));
-  if (existing && !practice) redirect(`${eventHref}/ticket`);
+  if (existing && existing.status !== "cancelled" && !practice) redirect(`${eventHref}/ticket`);
 
   const sensusComplete = await hasCompletedSensus(userId);
   if (!practice && event.requiresSensus && !sensusComplete) {
@@ -87,7 +96,8 @@ export default async function EventRegisterPage({
   }
 
   const seats = await getEventSeats(event);
-  const deadlinePassed = event.registrationDeadline ? new Date(event.registrationDeadline) < new Date() : false;
+  const deadlinePassed =
+    (event.registrationDeadline ? new Date(event.registrationDeadline) < new Date() : false) || seats.allOptionsClosed;
   // Pendaftaran tidak dibuka / penuh / lewat tenggat: kembalikan ke halaman
   // acara — di sana pesannya (penuh / tenggat / belum dibuka) sudah tampil.
   // `seats.isFull` = pagu total acara tercapai ATAU setiap kategori tarif
@@ -99,7 +109,7 @@ export default async function EventRegisterPage({
 
   // Cabang hanya ditanyakan ke peserta yang sensusnya belum lengkap dan hanya
   // bila biodata lengkap tidak dikumpulkan (di sana kota/ranting sudah ditanya).
-  const askBranch = !event.requiresBiodata && !sensusComplete;
+  const askBranch = event.askBranch && !event.requiresBiodata && !sensusComplete;
   const branchOptions = askBranch
     ? (await db.select({ cityName: regionalBranches.cityName }).from(regionalBranches))
         .map((b) => b.cityName)
@@ -182,8 +192,45 @@ export default async function EventRegisterPage({
   const earlyBirdActive =
     feeTier === "early_bird" && feeOptions.some((o) => hasEarlyBirdDiscount(o.amountCny, o.earlyBirdAmountCny));
   const earlyBirdUntilLabel = event.earlyBirdUntil
-    ? new Date(event.earlyBirdUntil).toLocaleDateString(INTL_LOCALE[locale], { day: "numeric", month: "long", year: "numeric" })
+    ? new Date(event.earlyBirdUntil).toLocaleDateString(INTL_LOCALE[locale], { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Shanghai" })
     : null;
+
+  // Kategori "Online"/"Offline" ikut pilihan hadir: langkah Entrance Fee dilewati,
+  // harganya tampil di pilihan hadir, dan info bayar hanya muncul untuk mode berbayar.
+  const modeFees = event.offersAttendanceMode && feeOptions.length > 0 ? feeOptionsByMode(feeOptions) : null;
+  const priceOf = (o: { amountCny: number; earlyBirdAmountCny: number | null }) =>
+    amountForTier(feeTier, o.amountCny, o.earlyBirdAmountCny);
+  const paidModes = modeFees ? ATTENDANCE_MODES.filter((m) => priceOf(modeFees[m]) !== 0) : [];
+
+  // Info bayar SEBELUM submit: peserta bisa transfer dan mengunggah bukti langsung.
+  // Bukti wajib hanya bila setiap pilihan di langkah itu berbayar (kategori ¥0 tidak perlu bukti).
+  const paymentBlock = (className: string, proofRequired = true) => (
+    <div className={`flex-col gap-3 rounded-md border border-outline-variant p-4 text-left ${className}`}>
+      <h3 className="text-label-caps uppercase tracking-wide text-gold-ink">{t("ticket.pay.heading")}</h3>
+      {event.paymentInstructions && (
+        <p className="text-body-sm text-on-surface-variant whitespace-pre-line">{event.paymentInstructions}</p>
+      )}
+      {event.paymentQrUrl && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={event.paymentQrUrl}
+          alt={t("ticket.pay.qrAdminAlt")}
+          width={200}
+          height={200}
+          className="self-center rounded-lg border border-outline-variant bg-white p-1"
+        />
+      )}
+      <FileUpload
+        name="paymentProofUrl"
+        folder="payment-proof"
+        autoUpload
+        allowPaste={false}
+        required={proofRequired}
+        accept="image/*"
+        label={`${t("ticket.pay.proofLabel")} *`}
+      />
+    </div>
+  );
 
   const steps: FlowStep[] = [];
 
@@ -201,12 +248,53 @@ export default async function EventRegisterPage({
     });
   }
 
-  if (askBranch || questions.length > 0) {
+  if (askBranch || questions.length > 0 || event.offersAttendanceMode) {
     steps.push({
       id: "questions",
       title: t("events.stepQuestions"),
       content: (
         <>
+          {event.offersAttendanceMode && (
+            <div className="flex flex-col gap-4">
+              <fieldset className="flex flex-col gap-2 text-left border-0 p-0 m-0">
+                <legend className="text-label-caps uppercase tracking-wide text-on-surface-variant p-0">
+                  {t("events.attendanceQuestion")}
+                  <span className="text-error" aria-hidden="true"> *</span>
+                </legend>
+                {ATTENDANCE_MODES.map((mode) => {
+                  // Harga sengaja tidak ditampilkan di sini; nominalnya muncul di halaman Pembayaran.
+                  const fee = modeFees?.[mode];
+                  const off = !!fee && (fee.isFull || fee.isClosed);
+                  return (
+                    <label
+                      key={mode}
+                      className={`flex items-center gap-2 rounded-md p-2.5 text-body-md ${
+                        off ? "bg-soft-gray/50 cursor-not-allowed text-on-surface-variant" : "bg-soft-gray cursor-pointer"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="attendanceMode"
+                        value={mode}
+                        required
+                        disabled={off}
+                        className="h-4 w-4 accent-[var(--color-primary-container)]"
+                      />
+                      <span className={off ? "line-through" : ""}>
+                        {mode === "online" ? t("events.attendanceOnline") : t("events.attendanceOffline")}
+                      </span>
+                      {off && (
+                        <span className="ml-auto shrink-0 text-label-caps uppercase tracking-wide text-error">
+                          {fee.isClosed ? t("events.categoryClosed") : t("events.quotaFull")}
+                        </span>
+                      )}
+                    </label>
+                  );
+                })}
+                <span className="text-xs text-on-surface-variant">{t("events.attendanceHint")}</span>
+              </fieldset>
+            </div>
+          )}
           {askBranch && (
             <label className="flex flex-col gap-2 text-left">
               <span className="text-label-caps uppercase tracking-wide text-on-surface-variant">
@@ -221,7 +309,6 @@ export default async function EventRegisterPage({
                 ))}
                 <option value={NON_STUDENT_BRANCH}>{t("events.branchNonStudent")}</option>
               </Select>
-              <span className="text-xs text-on-surface-variant">{t("events.branchHint")}</span>
             </label>
           )}
           <EventQuestionFields questions={questions} fileHint={t("events.fileHint")} defaults={questionDefaults} />
@@ -230,7 +317,7 @@ export default async function EventRegisterPage({
     });
   }
 
-  if (feeOptions.length > 0) {
+  if (feeOptions.length > 0 && !modeFees) {
     steps.push({
       id: "fee",
       title: t("events.feeOptionQuestion"),
@@ -253,7 +340,7 @@ export default async function EventRegisterPage({
               <label
                 key={o.id}
                 className={`flex items-center gap-2 rounded-md p-2.5 text-body-md ${
-                  o.isFull
+                  o.isFull || o.isClosed
                     ? "bg-soft-gray/50 cursor-not-allowed text-on-surface-variant"
                     : "bg-soft-gray cursor-pointer"
                 }`}
@@ -263,10 +350,10 @@ export default async function EventRegisterPage({
                   name="feeOptionId"
                   value={o.id}
                   required
-                  disabled={o.isFull}
+                  disabled={o.isFull || o.isClosed}
                   className="h-4 w-4 accent-[var(--color-primary-container)]"
                 />
-                <span className={o.isFull ? "line-through" : ""}>
+                <span className={o.isFull || o.isClosed ? "line-through" : ""}>
                   {o.label}{" "}
                   <span className="text-on-surface-variant">
                     (¥{price}
@@ -278,11 +365,11 @@ export default async function EventRegisterPage({
                     </span>
                   )}
                 </span>
-                {o.isFull ? (
+                {o.isFull || o.isClosed ? (
                   <span className="ml-auto shrink-0 text-label-caps uppercase tracking-wide text-error">
-                    {t("events.quotaFull")}
+                    {o.isClosed ? t("events.categoryClosed") : t("events.quotaFull")}
                   </span>
-                ) : o.remaining != null && o.remaining <= 15 ? (
+                ) : event.showRegistrantCount && o.remaining != null && o.remaining <= 15 ? (
                   <span className="ml-auto shrink-0 text-label-caps uppercase tracking-wide text-on-surface-variant">
                     {t("events.slotsLeft", { n: o.remaining })}
                   </span>
@@ -290,7 +377,47 @@ export default async function EventRegisterPage({
               </label>
             );
           })}
+          {paymentBlock("flex", feeOptions.every((o) => priceOf(o) !== 0))}
         </fieldset>
+      ),
+    });
+  } else if (modeFees && paidModes.length > 0) {
+    // Tarif ikut pilihan hadir (NYALA): halaman Pembayaran sendiri, hanya untuk yang memilih mode berbayar.
+    steps.push({
+      id: "payment",
+      title: t("ticket.pay.heading"),
+      showWhen: { name: "attendanceMode", values: paidModes },
+      content: (
+        <>
+          <div className="rounded-lg bg-primary-container/10 px-4 py-3">
+            <p className="text-label-caps uppercase tracking-wide text-on-surface-variant">{t("ticket.pay.amountLabel")}</p>
+            {paidModes.map((m) => (
+              <p key={m} className="text-headline-md text-on-background">
+                ¥{priceOf(modeFees[m])}
+                {paidModes.length > 1 && (
+                  <span className="text-body-md text-on-surface-variant">
+                    {" "}· {m === "online" ? t("events.attendanceOnline") : t("events.attendanceOffline")}
+                  </span>
+                )}
+              </p>
+            ))}
+          </div>
+          {paymentBlock("flex")}
+        </>
+      ),
+    });
+  } else if (event.isPaid && feeOptions.length === 0 && event.feeCny !== 0) {
+    // Tarif tunggal: langkah pembayaran sendiri, supaya info bayar tetap tampil sebelum submit.
+    steps.push({
+      id: "payment",
+      title: t("ticket.pay.heading"),
+      content: (
+        <>
+          <p className="text-body-md text-on-background">
+            {event.feeCny != null ? `${t("ticket.pay.amountLabel")}: ¥${event.feeCny}` : t("ticket.pay.amountTbd")}
+          </p>
+          {paymentBlock("flex", event.feeCny != null)}
+        </>
       ),
     });
   }
@@ -311,9 +438,9 @@ export default async function EventRegisterPage({
 
   const start = event.startAt ? new Date(event.startAt) : null;
   const dateLabel = start
-    ? `${start.toLocaleDateString(INTL_LOCALE[locale], { dateStyle: "full" })}${
-        start.getHours() !== 0 || start.getMinutes() !== 0
-          ? ` · ${start.toLocaleTimeString(INTL_LOCALE[locale], { hour: "2-digit", minute: "2-digit" })}`
+    ? `${start.toLocaleDateString(INTL_LOCALE[locale], { dateStyle: "full", timeZone: "Asia/Shanghai" })}${
+        hasChinaClockTime(start)
+          ? ` · ${start.toLocaleTimeString(INTL_LOCALE[locale], { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Shanghai" })}`
           : ""
       }`
     : null;

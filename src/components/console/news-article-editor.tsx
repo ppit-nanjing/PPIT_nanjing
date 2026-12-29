@@ -8,7 +8,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { Bold, Heading2, Heading3, ImagePlus, Italic, Link2, List, ListOrdered, Loader2, Quote, Redo2, Trash2, Undo2 } from "lucide-react";
 import { AIImproveButton } from "@/components/ai/ai-improve-button";
 import { CROP_MAX_EDGE, compressImage, imageExtension } from "@/lib/image-compress";
-import { readUploadResult } from "@/components/upload/upload-error";
+import { formatUploadError, readUploadResult, validateUploadBlob } from "@/components/upload/upload-error";
 import { useT } from "@/lib/i18n/client";
 
 const NewsFigure = Node.create({
@@ -177,6 +177,7 @@ export function NewsArticleEditor({
     setUploadError(null);
     try {
       const blob = await compressImage(file, CROP_MAX_EDGE);
+      validateUploadBlob(blob, t);
       const base = file.name.replace(/\.[^.]+$/, "") || "gambar-artikel";
       const payload = new FormData();
       payload.append("file", new File([blob], `${base}-${Date.now()}.${imageExtension(blob.type)}`, { type: blob.type }));
@@ -185,7 +186,7 @@ export function NewsArticleEditor({
       const src = await readUploadResult(response, t);
       setFigureDraft({ mode: "insert", src, alt: "", caption: "" });
     } catch (error) {
-      setUploadError(error instanceof Error ? error.message : "Gagal mengunggah gambar.");
+      setUploadError(formatUploadError(error, t));
     } finally {
       setUploading(false);
     }

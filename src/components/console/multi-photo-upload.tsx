@@ -5,6 +5,8 @@ import { Loader2, Images, X, AlertCircle, Star } from "lucide-react";
 import { compressImage, imageExtension } from "@/lib/image-compress";
 import { addGalleryPhotos } from "@/app/actions/admin-content";
 import { ConfirmButton } from "@/components/console/confirm-button";
+import { useT } from "@/lib/i18n/client";
+import { formatUploadError, readUploadResult, validateUploadBlob } from "@/components/upload/upload-error";
 
 // Batch photo uploader for a gallery album: pick many files at once (or drag
 // them in), each is downscaled/re-encoded client-side before hitting
@@ -20,6 +22,7 @@ import { ConfirmButton } from "@/components/console/confirm-button";
 type Item = { key: string; name: string; url?: string; error?: string; highlight: boolean };
 
 export function MultiPhotoUpload({ albumId }: { albumId?: string }) {
+  const t = useT();
   const [items, setItems] = useState<Item[]>([]);
   const [working, setWorking] = useState(false);
   const [saving, startTransition] = useTransition();
@@ -40,15 +43,16 @@ export function MultiPhotoUpload({ albumId }: { albumId?: string }) {
       try {
         // Sequential on purpose - keeps memory flat and gives honest progress.
         const blob = await compressImage(images[i]);
+        validateUploadBlob(blob, t);
         const fd = new FormData();
         fd.append("file", new File([blob], `photo-${Date.now()}-${i}.${imageExtension(blob.type)}`, { type: blob.type }));
         fd.append("folder", "gallery");
         const res = await fetch("/api/upload", { method: "POST", body: fd });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data?.errorKey ?? "upload failed");
-        setItems((prev) => prev.map((it) => (it.key === batch[i].key ? { ...it, url: data.url } : it)));
-      } catch {
-        setItems((prev) => prev.map((it) => (it.key === batch[i].key ? { ...it, error: "gagal" } : it)));
+        const url = await readUploadResult(res, t);
+        setItems((prev) => prev.map((it) => (it.key === batch[i].key ? { ...it, url } : it)));
+      } catch (err) {
+        const message = formatUploadError(err, t);
+        setItems((prev) => prev.map((it) => (it.key === batch[i].key ? { ...it, error: message } : it)));
       }
     }
     setWorking(false);
@@ -160,7 +164,7 @@ export function MultiPhotoUpload({ albumId }: { albumId?: string }) {
                   <div className="w-full h-full flex flex-col items-center justify-center gap-1 p-2 text-center">
                     <AlertCircle size={18} className="text-error" />
                     <span className="text-body-sm text-error break-all line-clamp-2">{it.name}</span>
-                    <span className="text-label-caps text-on-surface-variant">gagal diunggah</span>
+                    <span className="text-xs text-on-surface-variant line-clamp-3">{it.error}</span>
                   </div>
                 ) : it.url ? (
                   <>

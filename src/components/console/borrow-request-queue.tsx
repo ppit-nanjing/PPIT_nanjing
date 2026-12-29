@@ -8,9 +8,19 @@ import {
   rejectBorrowRequest,
   markHandedOver,
   markReturned,
+  correctBorrowStatus,
 } from "@/app/actions/admin-inventory";
 import { ProofView } from "@/components/console/proof-view";
 import { CollapsibleRecordList, type BadgeTone } from "@/components/console/collapsible-record-list";
+import { ConfirmButton } from "@/components/console/confirm-button";
+import { FilterBar } from "@/components/console/filter-bar";
+import { Select } from "@/components/console/form";
+import {
+  BORROW_HOLDS_STOCK,
+  BORROW_STATUSES,
+  BORROW_STATUS_LABEL as STATUS_LABEL,
+  type BorrowStatus,
+} from "@/lib/inventory-labels";
 
 interface Request {
   id: string;
@@ -26,20 +36,11 @@ interface Request {
   purpose: string | null;
   usageLocation: string | null;
   statementUrl: string | null;
-  status: "pending" | "approved" | "rejected" | "borrowed" | "returned" | "overdue";
+  status: BorrowStatus;
   requestedFrom: string | null;
   requestedTo: string | null;
   returnRequestedAt: string | null;
 }
-
-const STATUS_LABEL: Record<Request["status"], string> = {
-  pending: "Menunggu",
-  approved: "Disetujui",
-  rejected: "Ditolak",
-  borrowed: "Dipinjam",
-  returned: "Dikembalikan",
-  overdue: "Terlambat",
-};
 
 const STATUS_TONE: Record<Request["status"], BadgeTone> = {
   pending: "info",
@@ -71,12 +72,44 @@ export function BorrowRequestQueue({ requests }: { requests: Request[] }) {
 
   const wantsReturn = (r: Request) =>
     Boolean(r.returnRequestedAt) && (r.status === "borrowed" || r.status === "overdue");
+  const groupOf = (r: Request): QueueGroup =>
+    r.status === "pending" || wantsReturn(r) ? "tindakan" : BORROW_HOLDS_STOCK.includes(r.status) ? "dipinjam" : "selesai";
+
+  const counts: Record<QueueFilter, number> = { tindakan: 0, dipinjam: 0, selesai: 0, semua: requests.length };
+  for (const r of requests) counts[groupOf(r)] += 1;
+  // Dibuka di antrean yang perlu dikerjakan; kalau kosong, yang sedang di luar.
+  const [filter, setFilter] = useState<QueueFilter>(() =>
+    counts.tindakan > 0 ? "tindakan" : counts.dipinjam > 0 ? "dipinjam" : "semua",
+  );
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const visible = requests.filter(
+    (r) =>
+      (filter === "semua" || groupOf(r) === filter) &&
+      (!needle || [r.itemName, r.userName, r.borrowerName, r.userEmail].filter(Boolean).join(" ").toLowerCase().includes(needle)),
+  );
 
   return (
+    <div className="flex flex-col gap-4">
+    <FilterBar
+      label="Saring pengajuan"
+      options={QUEUE_FILTERS.map((f) => ({ ...f, count: counts[f.key] }))}
+      value={filter}
+      onChange={setFilter}
+      query={query}
+      onQuery={setQuery}
+      placeholder="Cari barang atau peminjam"
+    />
     <CollapsibleRecordList
-      records={requests}
+      records={visible}
       countLabel={(n) => `${n} pengajuan`}
-      emptyText="Belum ada pengajuan peminjaman."
+      emptyText={
+        requests.length === 0
+          ? "Belum ada pengajuan peminjaman."
+          : needle
+            ? `Tidak ada pengajuan yang cocok dengan "${query.trim()}".`
+            : "Tidak ada pengajuan di kelompok ini."
+      }
       defaultOpen={(r) => r.status === "pending" || wantsReturn(r)}
       banner={
         error ? (
@@ -250,8 +283,74 @@ export function BorrowRequestQueue({ requests }: { requests: Request[] }) {
             <p className="text-label-caps text-on-surface-variant">Selesai - barang kembali ke stok.</p>
           )}
           {r.status === "rejected" && <p className="text-label-caps text-on-surface-variant">Pengajuan ditolak.</p>}
+          <StatusCorrection request={r} />
         </>
       )}
     />
+    </div>
+  );
+}
+
+type QueueGroup = "tindakan" | "dipinjam" | "selesai";
+type QueueFilter = QueueGroup | "semua";
+
+const QUEUE_FILTERS: { key: QueueFilter; label: string }[] = [
+  { key: "tindakan", label: "Perlu Tindakan" },
+  { key: "dipinjam", label: "Sedang Dipinjam" },
+  { key: "selesai", label: "Selesai" },
+  { key: "semua", label: "Semua" },
+];
+
+// Jalan keluar untuk salah klik: ubah status ke apa saja. Disembunyikan di
+// balik <details> supaya tidak ikut terklik saat memproses antrean.
+function StatusCorrection({ request: r }: { request: Request }) {
+  const [next, setNext] = useState<BorrowStatus>(r.status);
+  const holds = (s: BorrowStatus) => BORROW_HOLDS_STOCK.includes(s);
+  const stock =
+    holds(r.status) === holds(next)
+      ? "Stok tersedia tidak berubah."
+      : holds(next)
+        ? `Stok tersedia berkurang ${r.quantity}.`
+        : `Stok tersedia bertambah ${r.quantity}.`;
+
+  return (
+    <details className="border-t border-outline-variant pt-3">
+      <summary className="w-fit cursor-pointer text-label-caps uppercase tracking-wide text-on-surface-variant hover:text-primary-container">
+        Koreksi status…
+      </summary>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Select
+          aria-label="Status baru"
+          value={next}
+          onChange={(e) => setNext(e.target.value as BorrowStatus)}
+          className="w-auto"
+        >
+          {BORROW_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {STATUS_LABEL[s]}
+            </option>
+          ))}
+        </Select>
+        {next !== r.status && (
+          <ConfirmButton
+            danger={false}
+            title="Koreksi status"
+            message={`Ubah status dari ${STATUS_LABEL[r.status]} ke ${STATUS_LABEL[next]}? ${stock} Peminjam tidak diberi notifikasi.`}
+            confirmLabel="Ya, ubah"
+            successMessage="Status dikoreksi."
+            onConfirm={async () => {
+              const res = await correctBorrowStatus(r.id, next);
+              if (res.error) throw new Error(res.error);
+            }}
+            className="rounded-md bg-primary-container/10 px-3 py-2 text-label-caps text-primary-container transition-colors hover:bg-primary-container/20 motion-reduce:transition-none"
+          >
+            Ubah status
+          </ConfirmButton>
+        )}
+      </div>
+      <p className="mt-2 text-body-sm text-on-surface-variant">
+        Untuk memperbaiki salah klik. Pilih Terlambat bila tanggal kembali sudah lewat.
+      </p>
+    </details>
   );
 }

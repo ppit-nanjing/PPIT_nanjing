@@ -13,8 +13,8 @@ flowchart TD
 
     subgraph Wizard["Form pendaftaran (satu POST)"]
         Bio["Biodata — kalau requires_biodata<br/>(di-snapshot dari sensus bila lengkap)"]
-        Qs["Pertanyaan: cabang PPI + event_questions kustom"]
-        Fee["Kategori tarif — kalau ada event_fee_options<br/>(harga early bird bila registered_at ≤ early_bird_until)"]
+        Qs["Pertanyaan: cabang PPI (bila ask_branch) + event_questions kustom"]
+        Fee["Kategori tarif — kalau ada event_fee_options<br/>(harga early bird bila registered_at ≤ early_bird_until)<br/>+ info bayar & unggah bukti opsional"]
         Bio --> Qs --> Fee
     end
     Reg --> Wizard --> Submit["registerForEvent()"]
@@ -44,7 +44,7 @@ flowchart TD
 
 ## Acara berbayar (HTM)
 
-Kalau `events.is_paid`, pendaftaran masuk **`pending` tanpa QR**. Peserta transfer manual → unggah screenshot di halaman tiket → **bendahara acara** (bukan bendahara kabinet) memverifikasi di console. Set `verified` → pendaftaran naik ke `confirmed` → **QR check-in terbit seketika**. Itu satu-satunya pintu QR untuk acara berbayar.
+Kalau `events.is_paid`, pendaftaran masuk **`pending` tanpa QR**. Info bayar (instruksi + QR bayar panitia) sudah tampil **di form, sebelum submit**: di langkah Kategori tarif, di langkah Pembayaran untuk tarif tunggal, atau di langkah Pembayaran bersyarat untuk tarif yang ikut pilihan hadir (lihat bawah). Bukti transfer **wajib** diunggah di form kalau nominalnya sudah ditentukan (server memantulkan `?err=payment`), jadi pendaftaran berbayar masuk langsung sebagai `payment_status = submitted`. Halaman tiket hanya meminta unggah lagi kalau buktinya ditolak (atau untuk pendaftaran lama yang masih `unpaid`) → **bendahara acara** (bukan bendahara kabinet) memverifikasi di console. Set `verified` → pendaftaran naik ke `confirmed` → **QR check-in terbit seketika**. Itu satu-satunya pintu QR untuk acara berbayar.
 
 Pembayaran **perorangan** — satu pendaftaran satu tanggungan. Tidak ada payment gateway: Alipay/WeChat Pay butuh merchant account berbadan hukum Tiongkok, QR pribadi tidak punya webhook. Deep-link `alipays://` yang mengisi nominal otomatis (`events.alipay_uid`) hanya mengurangi ketik, verifikasi tetap 100% manual.
 
@@ -53,6 +53,8 @@ Pembayaran **perorangan** — satu pendaftaran satu tanggungan. Tidak ada paymen
 - Nol baris `event_fee_options` → tarif tunggal `events.fee_cny` (atau gratis).
 - ≥1 baris → peserta memilih satu kategori saat mendaftar; nominal dibaca dari opsinya, tidak disalin ke pendaftaran.
 - `event_fee_options.quota` membatasi per kategori — satu kategori penuh, kategori lain jalan terus.
+- `event_fee_options.registration_deadline` (migrasi `0063`) menutup **satu kategori saja** setelah waktunya (mis. NYALA: Offline tutup 1 Des, Online ikut batas acara 4 Des). Kosong = ikut `events.registration_deadline`. Kategori yang lewat tampil "Ditutup" di formulir dan ditolak server (`?err=category_closed`); kalau semua kategori sudah ditutup atau penuh, acara dianggap lewat batas pendaftaran.
+- Halaman acara menampilkan baris per kategori (jumlah, bar kuota, sisa kursi, tanggal tutup) kalau ada kategori yang punya kuota atau batas waktu. `events.capacity` tetap pagu **total** semua kategori; kosongkan kalau hanya satu kategori yang dibatasi (NYALA: kuota Offline 100, Online tanpa batas).
 - Early bird: sampai `events.early_bird_until`, pendaftar kena `early_bird_amount_cny` (bila diisi). Tier dihitung live dari `registered_at`, jadi menggeser tanggal ikut menggeser harga pendaftar lama.
 
 ## Biodata lengkap (`requires_biodata`)
@@ -66,6 +68,29 @@ Acara seperti Fun Hike hanya menerima pendaftar yang sensusnya lengkap. Karena d
 ## Pertanyaan kustom
 
 Admin bisa menambah pertanyaan per acara (`event_questions`): teks, textarea, select, radio, multiselect, `file` (unggah satu berkas). **Pertanyaan teks yang labelnya persis sama dengan isian sensus terisi otomatis** dari sensus pendaftar yang sudah lengkap (`src/lib/event-question-prefill.ts`): "Nama Lengkap"/"Nama", "Asal Kampus"/"Universitas", "Jurusan"/"Program Studi", "Angkatan"/"Tahun Masuk", "Kota Studi". Pencocokan label persis (bukan sebagian), dan hanya nilai awal: pendaftar masih bisa mengubahnya. Pertanyaan teks berlabel **LinkedIn, Instagram, GitHub, Spotify, atau TikTok** (juga "Akun/Link/URL/Username …") diisi dari tautan di profil akun, tanpa syarat sensus; label "Username Instagram/GitHub/TikTok" hanya mengambil namanya dari URL. Paspor, telepon, dan WeChat sengaja tidak ikut karena jawaban kustom terlihat seluruh panitia; untuk itu pakai biodata lengkap (`requires_biodata`). Jawaban di `event_registrations.answers_json`, tampil ke admin di daftar pendaftar & ekspor. Di console ada **Pratinjau form pendaftaran** (details di section Pertanyaan Pendaftaran) yang merender pertanyaan dengan komponen field yang sama dengan form publik (`src/components/events/event-question-fields.tsx`); semua kontrol nonaktif dan tidak ada data yang terkirim/tersimpan.
+
+## Pilihan hadir online / offline (`offers_attendance_mode`)
+
+Dipakai acara seperti NYALA yang bisa diikuti online maupun offline, dengan grup (WeChat) terpisah. Migrasi `0060_event_attendance_mode.sql` (**terapkan ke produksi sebelum kode dirilis**, lalu `npm run check:drift`).
+
+- **Panitia**: di konsol acara, centang "Tanyakan hadir online atau offline saat mendaftar" (tab Formulir → Aturan Pendaftaran), lalu unggah **QR Grup Online** dan **QR Grup Offline** di tab Formulir → Setelah Mendaftar. Kolom QR selalu tampil supaya menyimpan form dengan saklar mati tidak menghapusnya.
+- **Peserta**: form pendaftaran menampilkan pilihan **Online / Offline** (wajib) di langkah Pertanyaan. `runRegistration` memvalidasi ulang di server (galat `?err=attendance`) dan menyimpannya di `event_registrations.attendance_mode` (`online` | `offline`). Acara tanpa saklar mengabaikan kiriman itu.
+- **Tarif ikut pilihan hadir**: kalau acara berbayar punya kategori tarif yang namanya persis **Online** dan **Offline** (NYALA: Offline ¥10, Online ¥0), langkah Kategori tarif dilewati dan pilihan hadir tampil **tanpa harga**. Server memilih kategori dari `attendance_mode` (`feeOptionsByMode`). Yang memilih mode berbayar mendapat halaman berikutnya **Pembayaran** (nominal, instruksi, QR bayar, unggah bukti), lewat `showWhen` di `FlowStep` (`event-register-flow.tsx`); yang memilih mode gratis langsung submit di halaman pertama.
+- **Tiket**: kartu "Langkah Berikutnya" menampilkan **hanya QR grup sesuai pilihan** peserta, **langsung setelah mendaftar**, seperti Google Form, tanpa menunggu verifikasi bendahara (bukti bayar sudah wajib di formulir). QR check-in tetap baru terbit setelah verifikasi. Kalau QR-nya belum diunggah, muncul catatan "belum tersedia". Pendaftaran lama (tanpa pilihan) tidak mendapat kartu ini.
+- **Konsol & ekspor**: kolom "Hadir Via" muncul di tabel pendaftar, CSV, dan Google Sheet bila ada yang memilih.
+- Pilihan ini **tidak mengubah** QR check-in: panitia tetap memakai status pendaftaran seperti biasa. Untuk acara yang pesertanya online tidak perlu di-scan, matikan "Sertifikat hanya untuk yang tercatat hadir" di Pasca-Acara.
+- Kode: `src/lib/event-attendance-mode.ts`, `src/app/actions/events.ts` (`runRegistration`), `src/app/events/[slug]/register/page.tsx`, `src/app/events/[slug]/ticket/page.tsx`, `updateEvent`/`updateEventContent` di `src/app/actions/admin-events.ts`.
+
+## Membatalkan & mendaftar ulang
+
+- **Peserta** bisa membatalkan sendiri dari halaman tiket (tombol "Batalkan Pendaftaran", dengan konfirmasi) **hanya** kalau pendaftarannya tidak melibatkan uang (`payment_status = not_required`, mis. NYALA Online), belum check-in, dan acara belum mulai (`canSelfCancel` di `src/lib/event-checkin.ts`, action `cancelOwnRegistration`). Pendaftaran berbayar menampilkan "hubungi panitia", karena pengembalian uang diurus bendahara.
+- **Panitia** tetap bisa membatalkan atau memulihkan siapa pun dari tab Pendaftar.
+- Pendaftaran berstatus `cancelled` (oleh siapa pun) **boleh diisi ulang** dari formulir: halaman acara kembali menampilkan tombol Daftar, dan `runRegistration` menimpa baris lama (satu akun satu baris per acara) dengan jawaban, status bayar, waktu daftar, dan QR check-in yang baru. Data bayar lama dicatat dulu di Riwayat Audit sebagai `registration.reregistered`.
+- Tiket pendaftaran yang dibatalkan menampilkan "Pendaftaran Dibatalkan" dan tidak lagi menampilkan QR.
+
+## Pertanyaan cabang PPI (`ask_branch`)
+
+Peserta yang sensusnya belum lengkap ditanya "Kamu dari cabang PPI mana?" (jawaban di `event_registrations.branch`). Saklar "Tanyakan cabang PPI ke peserta yang belum isi sensus" di tab Formulir → Aturan Pendaftaran bisa mematikannya per acara (mis. NYALA). Migrasi `0062_event_ask_branch.sql`, bawaan `true` (**terapkan ke produksi sebelum kode dirilis**, lalu `npm run check:drift`).
 
 ## Mode Latihan (uji form pendaftaran)
 
@@ -100,6 +125,10 @@ Di konsol acara (kapabilitas `event.issueCertificates`: BPH Panitia, atau divisi
 ### Yang dilihat peserta/panitia
 
 - `/profile` menampilkan **E-Sertifikat** (hanya `certificates` user yang sudah bertautan berkas, dengan tautan untuk membukanya) + **Riwayat Acara** (semua `event_registrations`, terbaru dulu). Riwayat lintas-domain (pinjam barang, lamaran kerja) di `/profile/submissions`. Notifikasi "sertifikat terbit" dikirim saat sertifikat dibuat.
+
+## Jumlah pendaftar di halaman publik (`show_registrant_count`)
+
+Saklar "Tampilkan jumlah pendaftar di halaman publik" di tab Formulir → Aturan Pendaftaran. Bila dimatikan, jumlah terdaftar, bar kapasitas, dan sisa slot hilang dari halaman acara dan form daftar; status penuh/ditutup tetap tampil, konsol tidak berubah. Migrasi `0064_event_show_registrant_count.sql`, bawaan `true` (**terapkan ke produksi sebelum kode dirilis**, lalu `npm run check:drift`).
 
 ## Terkait
 

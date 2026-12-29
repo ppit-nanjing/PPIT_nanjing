@@ -5,7 +5,7 @@ import Cropper, { type Area } from "react-easy-crop";
 import { Upload, Loader2, ImageIcon, X, Crop, FileText } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import type { T } from "@/lib/i18n/translate";
-import { readUploadResult } from "./upload-error";
+import { formatUploadError, readUploadResult, validateUploadBlob } from "./upload-error";
 import { AVATAR_MAX_EDGE, CROP_MAX_EDGE, compressImage, imageExtension } from "@/lib/image-compress";
 
 type Props = {
@@ -124,6 +124,7 @@ export function ImageUploadCropper({
       // maksimum dengan in-app browser.
       const isImage = rawBlob.type.startsWith("image/");
       const blob = folder === "avatar" || !isImage ? rawBlob : await compressImage(rawBlob);
+      validateUploadBlob(blob, t);
       const origExt = filename.match(/\.([A-Za-z0-9]+)$/)?.[1]?.toLowerCase();
       const ext = !isImage ? origExt ?? "bin" : imageExtension(blob.type);
       const base = filename.replace(/\.[^.]+$/, "") || "image";
@@ -141,7 +142,7 @@ export function ImageUploadCropper({
         setPreviewUrl(null);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("upload.errFailed"));
+      setError(formatUploadError(e, t));
       // Unggah gagal: buang pratinjau supaya tidak terlihat seolah tersimpan
       // (nilai yang di-commit tidak berubah - kalau kosong, tetap kosong).
       if (previewUrl) {

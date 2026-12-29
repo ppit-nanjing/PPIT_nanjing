@@ -18,7 +18,11 @@ import { INTL_LOCALE } from "@/lib/i18n/config";
 import { submitPaymentProof } from "@/app/actions/committee";
 import { buildAlipayTransferLink } from "@/lib/alipay-deeplink";
 import { feeTierAt, amountForTier } from "@/lib/event-fee";
+import { parseAttendanceMode } from "@/lib/event-attendance-mode";
 import { FileUpload } from "@/components/upload/file-upload";
+import { ConfirmButton } from "@/components/console/confirm-button";
+import { cancelOwnRegistration } from "@/app/actions/events";
+import { canSelfCancel } from "@/lib/event-checkin";
 
 // Payment-status -> dictionary key. The console keeps its own Indonesian-only
 // PAYMENT_STATUS_LABEL map; this participant-facing page is bilingual.
@@ -45,6 +49,30 @@ export default async function EventTicketPage({ params }: { params: Promise<{ sl
     .where(and(eq(eventRegistrations.eventId, event.id), eq(eventRegistrations.userId, session.user.id)));
 
   if (!registration) redirect(`/events/${slug}`);
+
+  if (registration.status === "cancelled") {
+    return (
+      <div className="min-h-screen bg-background text-on-background">
+        <SiteNav />
+        <main className="mx-auto max-w-md px-[var(--spacing-container-padding)] py-16 text-center">
+          <div role="status">
+            <h1 className="text-headline-lg text-heading mb-3">{t("ticket.cancelledTitle")}</h1>
+            <DecoRule className="mb-4" />
+            <p className="text-body-md text-on-surface-variant mb-8">{t("ticket.cancelledDesc")}</p>
+          </div>
+          <Link
+            href={`/events/${slug}`}
+            className="inline-flex items-center justify-center gap-2 border border-outline-variant text-on-background text-label-caps uppercase tracking-wide px-6 py-3 rounded-md hover:border-muted-gold hover:text-gold-ink transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-container focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
+            <ArrowLeft size={16} aria-hidden="true" /> {t("ticket.toDetail")}
+          </Link>
+        </main>
+        <SiteFooter />
+      </div>
+    );
+  }
+  const selfCancel = canSelfCancel(registration, event);
+  const eventStarted = !!event.startAt && new Date(event.startAt) <= new Date();
 
   // Encode an absolute check-in URL (not just the raw token) so any phone camera
   // can scan it and open the scanner directly, which identifies the user.
@@ -88,6 +116,8 @@ export default async function EventTicketPage({ params }: { params: Promise<{ sl
   const hasFee = event.isPaid && feeAmount !== 0;
   const awaitingPayment = hasFee && registration.paymentStatus !== "verified";
   const gated = registration.status === "pending" || awaitingPayment;
+  // Panduan bayar + form bukti hanya untuk yang belum mengirim bukti atau buktinya ditolak.
+  const needsProof = registration.paymentStatus === "unpaid" || registration.paymentStatus === "rejected";
   const alipayLink =
     feeAmount != null && event.alipayUid
       ? buildAlipayTransferLink(event.alipayUid, feeAmount, `${session.user.name ?? "Peserta"} - ${event.title}`)
@@ -98,10 +128,15 @@ export default async function EventTicketPage({ params }: { params: Promise<{ sl
   // mendesak setelah daftar — dulu ada DI BAWAH kartu QR, jadi peserta yang
   // tidak scroll melewatkannya. Sekarang: kalau ada, ia jadi kartu pertama +
   // menonjol, dan di layar lebar berdampingan dengan kartu QR.
+  // Acara dengan pilihan online/offline (NYALA): peserta hanya melihat QR grup
+  // sesuai pilihannya. Pendaftaran lama tanpa pilihan tidak mendapat kartu ini.
+  const attendanceMode = event.offersAttendanceMode ? parseAttendanceMode(registration.attendanceMode) : null;
+  const groupQrUrl = attendanceMode === "online" ? event.groupQrOnlineUrl : attendanceMode === "offline" ? event.groupQrOfflineUrl : null;
   const hasNextSteps = !!(
     event.confirmationInfo ||
     event.confirmationContactQr1Url ||
-    event.confirmationContactQr2Url
+    event.confirmationContactQr2Url ||
+    attendanceMode
   );
 
   const fmtCal = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -150,6 +185,32 @@ export default async function EventTicketPage({ params }: { params: Promise<{ sl
               </h2>
               {event.confirmationInfo && (
                 <p className="text-body-md text-on-surface-variant whitespace-pre-line">{event.confirmationInfo}</p>
+              )}
+              {attendanceMode && (
+                <div className="mt-4 flex flex-col items-center gap-2 rounded-lg bg-surface-container-lowest p-4 text-center">
+                  <h3 className="text-label-caps uppercase tracking-wide text-gold-ink">
+                    {attendanceMode === "online" ? t("ticket.groupQrOnlineTitle") : t("ticket.groupQrOfflineTitle")}
+                  </h3>
+                  {/* QR grup langsung tampil setelah mendaftar (seperti Google Form); bukti bayar sudah wajib di formulir. */}
+                  {groupQrUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={groupQrUrl}
+                      alt={t("ticket.groupQrAlt", {
+                        mode: attendanceMode === "online" ? t("ticket.modeOnline") : t("ticket.modeOffline"),
+                      })}
+                      width={200}
+                      height={200}
+                      className="rounded-lg border border-outline-variant bg-white p-1"
+                    />
+                  ) : (
+                    <p className="text-body-sm text-on-surface-variant">
+                      {t("ticket.groupQrPending", {
+                        mode: attendanceMode === "online" ? t("ticket.modeOnline") : t("ticket.modeOffline"),
+                      })}
+                    </p>
+                  )}
+                </div>
               )}
               {(event.confirmationContactQr1Url || event.confirmationContactQr2Url) && (
                 <div className="flex flex-wrap justify-center gap-6 mt-4">
@@ -222,7 +283,7 @@ export default async function EventTicketPage({ params }: { params: Promise<{ sl
               {event.startAt && (
                 <span className="flex items-center gap-1.5">
                   <CalendarDays size={14} aria-hidden="true" />{" "}
-                  {new Date(event.startAt).toLocaleDateString(INTL_LOCALE[locale], { dateStyle: "full" })}
+                  {new Date(event.startAt).toLocaleDateString(INTL_LOCALE[locale], { dateStyle: "full", timeZone: "Asia/Shanghai" })}
                 </span>
               )}
               {event.location && (
@@ -267,10 +328,10 @@ export default async function EventTicketPage({ params }: { params: Promise<{ sl
                 {t("ticket.pay.amountTbd")}
               </p>
             )}
-            {event.paymentInstructions && (
+            {needsProof && event.paymentInstructions && (
               <p className="text-body-sm text-on-surface-variant whitespace-pre-line mb-4">{event.paymentInstructions}</p>
             )}
-            {event.paymentQrUrl && registration.paymentStatus !== "verified" && (
+            {needsProof && event.paymentQrUrl && (
               <div className="flex flex-col items-center gap-2 mb-4 py-4 border-y border-outline-variant">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -285,7 +346,7 @@ export default async function EventTicketPage({ params }: { params: Promise<{ sl
                 </p>
               </div>
             )}
-            {alipayQrDataUrl && alipayLink && (
+            {needsProof && alipayQrDataUrl && alipayLink && (
               <div className="flex flex-col items-center gap-2 mb-4 py-4 border-y border-outline-variant">
                 <Image
                   src={alipayQrDataUrl}
@@ -328,7 +389,8 @@ export default async function EventTicketPage({ params }: { params: Promise<{ sl
                 </span>
               </p>
             )}
-            {registration.paymentStatus !== "verified" && (
+            {/* Bukti sudah terkirim: tunggu verifikasi, jangan minta unggah lagi. Ditolak = unggah ulang. */}
+            {needsProof && (
               <form action={submitPaymentProof} className="flex flex-col gap-3">
                 <input type="hidden" name="id" value={registration.id} />
                 <input type="hidden" name="slug" value={slug} />
@@ -337,6 +399,7 @@ export default async function EventTicketPage({ params }: { params: Promise<{ sl
                   folder="payment-proof"
                   required
                   autoUpload
+                  allowPaste={false}
                   defaultValue={registration.paymentProofUrl ?? ""}
                   accept="image/*"
                   label={gated ? t("ticket.pay.proofLabel") : t("ticket.pay.proofLabelUpdate")}
@@ -366,6 +429,25 @@ export default async function EventTicketPage({ params }: { params: Promise<{ sl
             {t("events.others")}
           </Link>
         </div>
+
+        {selfCancel ? (
+          <div className="mt-8 flex justify-center">
+            <ConfirmButton
+              action={cancelOwnRegistration}
+              payload={{ eventId: event.id }}
+              title={t("ticket.cancelTitle")}
+              message={t("ticket.cancelMessage")}
+              confirmLabel={t("ticket.cancelConfirm")}
+              cancelLabel={t("ticket.cancelKeep")}
+              successMessage={t("ticket.cancelDone")}
+              className="rounded-md px-4 py-2 text-label-caps uppercase tracking-wide text-error transition-colors hover:bg-error-container/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-error focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              {t("ticket.cancel")}
+            </ConfirmButton>
+          </div>
+        ) : registration.paymentStatus !== "not_required" && !registration.checkedInAt && !eventStarted ? (
+          <p className="mt-8 text-body-sm text-on-surface-variant">{t("ticket.cancelViaCommittee")}</p>
+        ) : null}
       </main>
 
       <SiteFooter />

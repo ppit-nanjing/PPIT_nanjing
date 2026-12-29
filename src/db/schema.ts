@@ -533,6 +533,18 @@ export const events = pgTable("events", {
   // baru layak jadi tabel seperti event_fee_options.
   confirmationContactQr1Url: text("confirmation_contact_qr1_url"),
   confirmationContactQr2Url: text("confirmation_contact_qr2_url"),
+  // Pilihan hadir online/offline (migrasi 0060, mis. NYALA). Saklar NYALA = form
+  // pendaftaran menanyakan "Online atau Offline?" (wajib), jawabannya disimpan di
+  // event_registrations.attendance_mode, dan tiket menampilkan QR grup yang
+  // cocok: groupQrOnlineUrl atau groupQrOfflineUrl. Keduanya QR gambar (blob
+  // folder "events"), sama pola dengan confirmationContactQr*.
+  offersAttendanceMode: boolean("offers_attendance_mode").notNull().default(false),
+  // Tanyakan cabang PPI ke peserta yang sensusnya belum lengkap (migrasi 0062).
+  askBranch: boolean("ask_branch").notNull().default(true),
+  // Halaman publik menampilkan jumlah pendaftar, bar kapasitas, dan sisa slot.
+  showRegistrantCount: boolean("show_registrant_count").notNull().default(true),
+  groupQrOnlineUrl: text("group_qr_online_url"),
+  groupQrOfflineUrl: text("group_qr_offline_url"),
   // Warna halaman acara (opsional) - biar halaman terasa senada dengan poster.
   // Ketiganya HEX (#rrggbb). Semua null = pakai tema situs seperti biasa.
   //  themeBg      : latar halaman (warna terang, mis. krem poster)
@@ -604,6 +616,9 @@ export const eventRegistrations = pgTable(
     // supaya ekspor daftar peserta selalu utuh tanpa peduli jalur mana dan tanpa
     // ikut berubah kalau sensus orangnya di-update belakangan.
     biodataJson: jsonb("biodata_json").$type<EventBiodata>(),
+    // "online" | "offline" - hanya terisi untuk acara offersAttendanceMode
+    // (migrasi 0060). NULL = acara tanpa pilihan itu, atau pendaftaran lama.
+    attendanceMode: text("attendance_mode"),
   },
   (t) => [uniqueIndex("event_user_unique").on(t.eventId, t.userId)]
 );
@@ -646,6 +661,9 @@ export const eventFeeOptions = pgTable("event_fee_options", {
   // events.capacity). Boleh dijumlah di bawah events.capacity kalau memang ada
   // sisa kursi yang diurus di luar portal (mis. jatah panitia).
   quota: integer("quota"),
+  // Batas pendaftaran kategori ini saja (migrasi 0063). NULL = ikut batas acara.
+  // Contoh NYALA: Offline tutup 1 Des, Online ikut batas acara 4 Des.
+  registrationDeadline: timestamp("registration_deadline"),
   orderIndex: integer("order_index").notNull().default(0),
 });
 
@@ -1272,9 +1290,7 @@ export const districts = pgTable("districts", {
   nameZh: text("name_zh"),
   // Auto-diisi Groq (lihat translateFields() di lib/groq.ts) - `name` distrik
   // sengaja tidak punya varian *_en (nama distrik/geografis, tidak diterjemahkan).
-  // Belum ada halaman publik yang membaca districts.description sama sekali
-  // (lihat komentar di atas), jadi ini disiapkan duluan supaya siap begitu
-  // halaman itu dibangun.
+  // Tampil di /map saat distriknya dipilih (src/components/map/district-explorer.tsx).
   description: text("description"),
   descriptionEn: text("description_en"),
   orderIndex: integer("order_index").notNull().default(0),
