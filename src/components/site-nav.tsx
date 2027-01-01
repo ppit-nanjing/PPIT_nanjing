@@ -122,7 +122,7 @@ export function SiteNav() {
   // `min(100%, 1000px)` value isn't interpolable, so the pill would snap
   // straight to the end instead of easing. max-width px -> px interpolates
   // smoothly while width stays 100%.
-  const maxWidth = compact ? "1200px" : "1320px";
+  const maxWidth = compact ? "1240px" : "1440px";
 
   // Glass + shadow appear on scroll only; opaque & flat at rest.
   const bgAlpha = scrolled ? 0.82 : 1;
@@ -180,10 +180,10 @@ export function SiteNav() {
             </Link>
 
             {/* Inline links: xl (1280px) and up only - narrower viewports use the
-                burger menu. Measured: logo (179) + eight links (~600 at gap-5) +
-                controls (~270 with the search as an icon) + gaps needs ~1100px
-                of pill, so 1280 (pill 1268, inner ~1218) fits with slack while
-                the old lg (1024, inner ~954) never did. Deliberately NOT
+                burger menu. Measured with the Indonesian labels: logo (185) +
+                nine links (~750 at gap-5) + controls (~220 with the account name
+                hidden) + gaps needs ~1185px, so 1280 (inner ~1203) just fits.
+                AccountMenu shows the name again from 1440px. Deliberately NOT
                 shrink-0 (unlike the logo and the icon cluster either side of
                 it): min-w-0 lets this row's gap, not the link text, absorb any
                 squeeze. */}

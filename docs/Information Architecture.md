@@ -86,7 +86,7 @@ flowchart TD
     Member -->|akses admin| Console
 ```
 
-## A. Rute publik (54)
+## A. Rute publik (55)
 
 | Grup | Rute |
 |---|---|
@@ -100,6 +100,7 @@ flowchart TD
 | **Berita & galeri** | `/news` · `/news/:slug` · `/gallery` · `/gallery/archive` · `/gallery/:albumId` |
 | **Events** | `/events` · `/events/:slug` · `/events/:slug/register` · `/events/:slug/ticket` · `/events/:slug/committee` · `/events/:slug/evaluasi` |
 | **Karir** | `/jobs` · `/jobs/:id` · `/jobs/:id/apply` · `/jobs/:id/applied` · `/jobs/:id/apply-external` · `/career/guide/:slug` · `/career/mentorship` · `/career/mentorship/success` |
+| **Database** | `/database` (isi folder Google Drive, tanpa login) |
 | **Inventaris** | `/inventory` · `/inventory/:id/borrow` · `/inventory/borrow/success` · `/inventory/contribute` · `/inventory/request-new` |
 | **Lain** | `/search` · `/l` (redirect short-link) |
 

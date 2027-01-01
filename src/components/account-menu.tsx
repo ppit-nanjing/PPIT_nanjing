@@ -76,7 +76,7 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
         {avatar}
         {!compact && (
           <>
-            <span className="text-body-md text-sm font-medium hidden md:block">{name}</span>
+            <span className="text-body-md text-sm font-medium hidden md:block xl:hidden min-[1440px]:block">{name}</span>
             <ChevronDown size={16} className="max-sm:hidden text-secondary" />
           </>
         )}
