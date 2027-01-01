@@ -1,7 +1,8 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { getFolderContents, getMemberDepartments } from "@/lib/drive-queries";
 import { preloadDriveFolders, resolveDriveFolder } from "@/lib/drive-folders";
+import { hasModuleAccess } from "@/lib/admin-scope-constants";
 import { DriveExplorer } from "@/components/documents/drive-explorer";
 import { DecoRule } from "@/components/deco/deco-rule";
 
@@ -13,7 +14,7 @@ export default async function MemberDocumentsPage() {
   const session = await auth();
   if (!session) redirect("/login");
 
-  const { periodId, departments } = await getMemberDepartments();
+  const { periodId, departments, myDepartmentIds } = await getMemberDepartments();
 
   if (!periodId) {
     return (
@@ -25,6 +26,9 @@ export default async function MemberDocumentsPage() {
       </div>
     );
   }
+
+  // Must run before the folder resolution below, which creates missing folders in Drive.
+  if (myDepartmentIds.length === 0 && !hasModuleAccess(session.user.adminScope, "documents")) notFound();
 
   // One query for every division's already-resolved Drive folder instead of
   // resolveDriveFolder() re-querying per division below.

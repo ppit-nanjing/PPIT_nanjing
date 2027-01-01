@@ -33,9 +33,9 @@ export const getUserDepartmentIds = cache(async (userId: string): Promise<string
 
 // Akses ke folder Drive berdasarkan peran di website (bukan permission Google):
 // - admin penuh ("full")            : write semua folder
-// - anggota periode aktif, divisi sama  : write folder divisinya
-// - anggota periode aktif, divisi lain  : read-only
-// - folder periode lain / bukan anggota : none
+// - pengurus kabinet, divisi sama       : write folder divisinya
+// - pengurus kabinet, divisi lain       : read-only
+// - folder periode lain / bukan pengurus: none
 // - folder level periode (departmentId null) hanya bisa di-write admin
 export async function folderAccess(params: {
   userId: string | undefined;
@@ -52,6 +52,7 @@ export async function folderAccess(params: {
 
   const myDepts = new Set(await getUserDepartmentIds(params.userId));
 
+  if (myDepts.size === 0) return "none";
   if (params.departmentId && myDepts.has(params.departmentId)) return "write";
   return "read";
 }
