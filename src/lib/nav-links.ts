@@ -16,6 +16,7 @@ export const NAV_LINKS = [
   { href: "/gallery", labelKey: "nav.gallery" },
   { href: "/jobs", labelKey: "nav.jobs" },
   { href: "/inventory", labelKey: "nav.inventory" },
+  { href: "/database", labelKey: "nav.database" },
 ] as const;
 
 // Grouped behind a "Jelajahi"/"Explore" dropdown in the desktop bar. Measured:

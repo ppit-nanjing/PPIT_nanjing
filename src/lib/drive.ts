@@ -53,6 +53,8 @@ export async function listFolder(folderId: string): Promise<DriveFile[]> {
     q: `'${folderId}' in parents and trashed = false`,
     fields: "files(id, name, mimeType, webViewLink, parents, size, modifiedTime)",
     orderBy: "folder, name",
+    // Drive's default of 100 silently cut off larger folders.
+    pageSize: 1000,
   });
   return (res.data.files ?? []) as DriveFile[];
 }

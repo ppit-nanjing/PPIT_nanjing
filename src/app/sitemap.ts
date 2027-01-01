@@ -30,6 +30,7 @@ const STATIC_PAGES: { url: string; priority: number; changeFrequency?: MetadataR
   { url: "/inventory", priority: 0.5, changeFrequency: "weekly" },
   { url: "/inventory/contribute", priority: 0.4, changeFrequency: "monthly" },
   { url: "/inventory/request-new", priority: 0.3, changeFrequency: "monthly" },
+  { url: "/database", priority: 0.6, changeFrequency: "weekly" },
   { url: "/places", priority: 0.6, changeFrequency: "weekly" },
   { url: "/map", priority: 0.5, changeFrequency: "weekly" },
   { url: "/coverage", priority: 0.5, changeFrequency: "monthly" },
