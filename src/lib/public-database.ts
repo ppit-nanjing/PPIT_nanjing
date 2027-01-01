@@ -55,6 +55,7 @@ export function tidyFolderName(name: string): string {
     .replace(/^\[dat(?:ab)?ase\]\s*/i, "")
     .replace(/^\[([A-Z]+)\]/, "$1")
     .replace(/[A-Z]{3,}/g, (word) => (ACRONYMS.has(word) ? word : word[0] + word.slice(1).toLowerCase()))
+    .replace(/ For /g, " for ")
     .trim();
 }
 
