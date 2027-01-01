@@ -90,7 +90,7 @@ flowchart TD
 
 | Grup | Rute |
 |---|---|
-| **Beranda & legal** | `/` · `/terms` · `/privacy` · `/maintenance` · `/documents` |
+| **Beranda & legal** | `/` · `/terms` · `/privacy` · `/maintenance` · `/documents` (khusus pengurus kabinet dan admin Dokumen) |
 | **Auth** | `/login` · `/signup` · `/reset-password` |
 | **Profil (login)** | `/profile` · `/profile/submissions` · `/notifications` |
 | **Sensus (login)** | `/sensus` · `/sensus/success` |
