@@ -9,19 +9,8 @@ const ROOT_ID = "1FiE_SwtfqFU4fYmUSxWUAhhY2yElUNq2";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const MAX_DEPTH = 10;
 
-// Urutan kartu utama. Folder lain, termasuk yang baru dibuat, masuk bagian "Lainnya".
-const FEATURED_IDS = [
-  "1mpA5cChqcu2eb9NAAlW_r76yPt7hdDjq", // Kebendaharaan
-  "1azA5i5yXle-lAuknCvze1VTAiQ93X0tj", // Format Sekben
-  "1rYNgS__2bYvsiTECtyd6xls0pR34DuWa", // Kesekretariatan
-  "1t7Kph5CZ-1peohOcr6SOhVHZpv1MIvAh", // LPJ
-  "18qWuJN1WMQhG0Wc6sCs5WOfi9cOhKvXg", // Peraturan Organisasi
-  "1_Y35K1w2JrTgYTQ6UeFQgYhBV8qjMbnp", // Info for Nanjingers
-  "1OpabKt2KJD1i9Tg6JZCsbMaCCxshL6_g", // Layanan Atdikbud
-  "1MmkQqUuw2kp7oQ7xr2vDqz1_iyhkYF4G", // SOP Permohonan Surkom
-];
-
-// ID folder dan berkas yang tidak ditampilkan di website, beserta semua isinya. Disimpan di
+// ID folder dan berkas yang isinya tidak ditampilkan di website. Folder di tingkat teratas
+// tetap terlihat namanya (bagian "Akses terbatas"), sisanya tidak muncul. Disimpan di
 // environment, bukan di sini, karena repo ini publik. Ini hanya menyembunyikan; izin membuka
 // berkas tetap diatur di Google Drive.
 function readHiddenIds(): Set<string> {
@@ -87,33 +76,36 @@ async function readFolder(id: string, name: string, depth: number, hidden: Set<s
   return { id, name, folders, files, fileCount: files.length + folders.reduce((n, f) => n + f.fileCount, 0) };
 }
 
+export type PublicDatabase = PublicFolder & {
+  /** Nama folder teratas yang aksesnya terbatas; tanpa ID dan tanpa isi. */
+  lockedNames: string[];
+};
+
 const readTree = unstable_cache(
-  async () => {
-    const root = await readFolder(ROOT_ID, "Database", 0, readHiddenIds());
+  async (): Promise<PublicDatabase> => {
+    const hidden = readHiddenIds();
+    const [root, topLevel] = await Promise.all([readFolder(ROOT_ID, "Database", 0, hidden), listFolder(ROOT_ID)]);
+    const lockedNames = topLevel
+      .filter((i) => i.mimeType === FOLDER_MIME && hidden.has(i.id))
+      .map((i) => tidyFolderName(i.name))
+      .sort(compareNames);
     // Akses ke folder akar hilang terbaca sebagai folder kosong; jangan simpan hasil itu di cache.
     if (root.fileCount === 0) throw new Error("Folder Database kosong atau tidak bisa dibaca");
-    return root;
+    return { ...root, lockedNames };
   },
   // Mengubah daftar tersembunyi langsung membuang cache lama.
-  ["public-database", process.env.DATABASE_HIDDEN_IDS ?? ""],
+  ["public-database-v2", process.env.DATABASE_HIDDEN_IDS ?? ""],
   { revalidate: 300 },
 );
 
 /** Seluruh isi Database, atau null kalau Google Drive tidak bisa dibaca. */
-export async function getPublicDatabase(): Promise<PublicFolder | null> {
+export async function getPublicDatabase(): Promise<PublicDatabase | null> {
   try {
     return await readTree();
   } catch (error) {
     console.error("[database] gagal membaca Google Drive:", error);
     return null;
   }
-}
-
-export function splitFeatured(root: PublicFolder) {
-  return {
-    featured: FEATURED_IDS.flatMap((id) => root.folders.find((f) => f.id === id) ?? []),
-    others: root.folders.filter((f) => !FEATURED_IDS.includes(f.id)),
-  };
 }
 
 /** Jalur folder dari akar sampai `id`, tanpa akarnya; null kalau tidak ada di Database. */

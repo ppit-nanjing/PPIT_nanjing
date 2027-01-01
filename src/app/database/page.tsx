@@ -4,15 +4,24 @@ import { notFound } from "next/navigation";
 import {
   BookOpen,
   ChevronRight,
+  ClipboardCheck,
+  ClipboardList,
+  Compass,
   ExternalLink,
   File as FileIcon,
+  FilePen,
   FileSpreadsheet,
   FileText,
   Film,
   Folder,
+  GraduationCap,
   Image as ImageIcon,
+  Lock,
+  Mail,
   Presentation,
+  Scale,
   Search,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { SiteNav } from "@/components/site-nav";
@@ -24,10 +33,22 @@ import {
   findPath,
   getPublicDatabase,
   searchFiles,
-  splitFeatured,
   type PublicFile,
   type PublicFolder,
 } from "@/lib/public-database";
+
+// Folder di bagian "Dokumen utama", sesuai urutannya. Folder lain, termasuk yang baru
+// dibuat di Drive, masuk bagian "Lainnya".
+const FEATURED: [id: string, icon: LucideIcon][] = [
+  ["1mpA5cChqcu2eb9NAAlW_r76yPt7hdDjq", Wallet], // Kebendaharaan
+  ["1azA5i5yXle-lAuknCvze1VTAiQ93X0tj", ClipboardList], // Format Sekben
+  ["1rYNgS__2bYvsiTECtyd6xls0pR34DuWa", Mail], // Kesekretariatan
+  ["1t7Kph5CZ-1peohOcr6SOhVHZpv1MIvAh", ClipboardCheck], // LPJ
+  ["18qWuJN1WMQhG0Wc6sCs5WOfi9cOhKvXg", Scale], // Peraturan Organisasi
+  ["1_Y35K1w2JrTgYTQ6UeFQgYhBV8qjMbnp", Compass], // Info for Nanjingers
+  ["1OpabKt2KJD1i9Tg6JZCsbMaCCxshL6_g", GraduationCap], // Layanan Atdikbud
+  ["1MmkQqUuw2kp7oQ7xr2vDqz1_iyhkYF4G", FilePen], // SOP Permohonan Surkom
+];
 
 const focusRing =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-container focus-visible:ring-offset-2 focus-visible:ring-offset-background";
@@ -66,17 +87,29 @@ export default async function DatabasePage({
   const dateFormat = new Intl.DateTimeFormat(INTL_LOCALE[locale], { dateStyle: "medium", timeZone: "Asia/Shanghai" });
   const count = (n: number) => t(n === 1 ? "database.countOne" : "database.count", { n });
 
-  const folderCard = (f: PublicFolder, large = false) => (
+  const folderCard = (f: PublicFolder) => (
     <li key={f.id}>
-      <Link href={`/database?folder=${f.id}`} className={`${card} h-full ${large ? "p-5" : "px-4 py-3"}`}>
-        <Folder size={large ? 26 : 20} className="shrink-0 text-gold-ink" aria-hidden="true" />
+      <Link href={`/database?folder=${f.id}`} className={`${card} h-full px-4 py-3`}>
+        <Folder size={20} className="shrink-0 text-gold-ink" aria-hidden="true" />
         <span className="min-w-0 flex-1">
-          <span className={`block break-words text-on-background ${large ? "text-body-lg font-semibold" : "text-body-md font-medium"}`}>
-            {f.name}
-          </span>
+          <span className="block break-words text-body-md font-medium text-on-background">{f.name}</span>
           <span className="block text-body-sm text-on-surface-variant">{count(f.fileCount)}</span>
         </span>
         <ChevronRight size={18} className="shrink-0 text-on-surface-variant" aria-hidden="true" />
+      </Link>
+    </li>
+  );
+
+  const featuredCard = (f: PublicFolder, Icon: LucideIcon) => (
+    <li key={f.id}>
+      <Link href={`/database?folder=${f.id}`} className={`${card} h-full p-4 sm:flex-col sm:items-start sm:gap-5 sm:p-5`}>
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-gold-ink/10 text-gold-ink transition-colors group-hover:bg-primary-container group-hover:text-on-primary">
+          <Icon size={22} aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block break-words text-body-lg font-semibold leading-snug text-on-background">{f.name}</span>
+          <span className="mt-1 block text-body-sm text-on-surface-variant">{count(f.fileCount)}</span>
+        </span>
       </Link>
     </li>
   );
@@ -125,16 +158,64 @@ export default async function DatabasePage({
       </div>
     );
   } else {
-    const { featured, others } = splitFeatured(root);
+    const featured = FEATURED.flatMap(([id, icon]) => {
+      const f = root.folders.find((x) => x.id === id);
+      return f ? [{ f, icon }] : [];
+    });
+    const others = root.folders.filter((f) => !FEATURED.some(([id]) => id === f.id));
+    const readme = root.files.find((f) => /read.?me/i.test(f.name));
+    const otherFiles = root.files.filter((f) => f !== readme);
     content = (
       <div className="flex flex-col gap-14">
-        <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">{featured.map((f) => folderCard(f, true))}</ul>
-        {(others.length > 0 || root.files.length > 0) && (
+        {readme && (
+          <a
+            href={readme.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${card} border-l-4 border-l-muted-gold px-5 py-4`}
+          >
+            <BookOpen size={24} className="shrink-0 text-gold-ink" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-body-lg font-semibold text-on-background">{t("database.readmeTitle")}</span>
+              <span className="block text-body-md text-on-surface-variant">{t("database.readmeDesc")}</span>
+            </span>
+            <ExternalLink size={16} className="shrink-0 text-on-surface-variant" aria-hidden="true" />
+            <span className="sr-only">{t("database.newTab")}</span>
+          </a>
+        )}
+        {featured.length > 0 && (
+          <section>
+            <h2 className={heading}>{t("database.featured")}</h2>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {featured.map(({ f, icon }) => featuredCard(f, icon))}
+            </ul>
+          </section>
+        )}
+        {(others.length > 0 || otherFiles.length > 0) && (
           <section>
             <h2 className={heading}>{t("database.others")}</h2>
             <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {others.map((f) => folderCard(f))}
-              {root.files.map((f) => fileRow(f))}
+              {otherFiles.map((f) => fileRow(f))}
+            </ul>
+          </section>
+        )}
+        {root.lockedNames.length > 0 && (
+          <section>
+            <h2 className={heading}>{t("database.limited")}</h2>
+            <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {root.lockedNames.map((name) => (
+                <li
+                  key={name}
+                  className="flex cursor-not-allowed items-center gap-4 rounded-lg border border-dashed border-outline-variant bg-surface-container-low px-4 py-3"
+                >
+                  <Lock size={18} className="shrink-0 text-on-surface-variant" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-body-md font-medium text-on-surface-variant">{name}</span>
+                    <span className="block text-body-sm text-on-surface-variant">{t("database.locked")}</span>
+                  </span>
+                </li>
+              ))}
             </ul>
           </section>
         )}
